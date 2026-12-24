@@ -41,6 +41,7 @@ metrics = ["visqol-python"]
 anni = ["deepmark-anni==0.1.0"]
 native-attacks = ["pycodec2>=4.0.0", "audiocomplib"]
 all = ["deepmarkpy[metrics,native-attacks]"]
+test = ["pytest", "PyYAML"]
 
 [project.scripts]
 deepmark-benchmark = "deepmarkpy.run:main"
