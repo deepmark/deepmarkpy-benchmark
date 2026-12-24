@@ -754,6 +754,9 @@ quirks are catalogued internally and scheduled for a dedicated fix
 release. Avoid changing observable behavior in passing — the golden and
 contract fixture suites under `tests/fixtures/` will fail if you do.
 
+To run the tests, install the `test` extra: `pip install -e .[all,test]`, then
+`python -m pytest tests/ -v`.
+
 ## Citation
 
 If you use DeepMark Benchmark in your research, please cite our paper:
