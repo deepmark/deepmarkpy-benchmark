@@ -72,6 +72,15 @@ One config file (`"mode": "benchmark"`, the only mode) holds every measurement s
 
 ## Development Conventions
 
+- **Pull requests target `dev`**, where a feature is squashed. `main` holds
+  releases: it moves only by a release pull request from `dev`, merged with a
+  merge commit, and release tags go on `main`; the `release-source` check
+  fails any other pull request into `main`. Dependabot's security updates
+  are the exception, since GitHub opens them against the default branch.
+  After one is merged, bring `main` into `dev` with a pull request merged as
+  a merge commit, never squashed: a squash would make the next release
+  conflict
+
 - **CPU by default; a GPU only by verified variant** — a service runs on the
   CPU unless its container sets `DEEPMARK_DEVICE=cuda`, which
   `docker-compose.gpu.yml` does for the services verified to match the CPU
