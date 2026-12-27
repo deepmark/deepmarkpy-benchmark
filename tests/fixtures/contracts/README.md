@@ -28,6 +28,7 @@ only.
 | encodec | attack | deterministic | byte-identical double call |
 | descript_audio_codec | attack | deterministic | byte-identical double call |
 | opus_codec | attack | deterministic | byte-identical double call |
+| phonesim | attack | deterministic | byte-identical double call, and the same bytes from a fresh container; the call's seed comes from the request (`seed` and the audio). Recorded 2026-12-27 on macOS arm64 under colima (linux/arm64) |
 | speech_tokenization | attack | deterministic | byte-identical double call |
 | speech_enhancement1 | attack | deterministic | byte-identical double call **with `noise_strength=0.0` in the request** (the request-controlled noise default 0.01 is stochastic) |
 | vae | attack | **stochastic** | double call differs (same length 14336, RMS 0.320 vs 0.460) — the RAVE export samples latents internally. The double-call check, not assumption, settled this. |

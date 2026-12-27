@@ -67,10 +67,11 @@ class DummyWatermarkModel(BaseModel):
         return detect_output is not None and len(detect_output) > 0
 '''
 
-# No shipped attack declares parameter presets -- every plugin config.json
-# holds one flat parameter set -- so the plugin-declared-version path is
-# exercised by a throwaway attack this file installs, exactly as the model
-# side is. Naming it without a version expands into one run per preset;
+# Of the shipped attacks only PhoneSimAttack declares parameter presets, and
+# it needs its service -- every other plugin config.json holds one flat
+# parameter set -- so the plugin-declared-version path is exercised by a
+# throwaway attack this file installs, exactly as the model side is.
+# Naming it without a version expands into one run per preset;
 # pin one, and the report labels it with the version it used.
 ATTACK_SOURCE = '''
 import numpy as np

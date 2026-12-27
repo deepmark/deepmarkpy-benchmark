@@ -55,6 +55,7 @@ SERVICE_TO_PLUGIN = {
     "diffusion": "src/deepmarkpy/plugins/attacks/diffusion",
     "neural_vocoder": "src/deepmarkpy/plugins/attacks/neural_vocoder",
     "opus_codec": "src/deepmarkpy/plugins/attacks/opus_codec",
+    "phonesim": "src/deepmarkpy/plugins/attacks/phonesim",
     "network_transmission": "src/deepmarkpy/plugins/attacks/network_transmission",
     "speech_enhancement1": "src/deepmarkpy/plugins/attacks/speech_enhancement_1",
     "speech_enhancement2": "src/deepmarkpy/plugins/attacks/speech_enhancement_2",
