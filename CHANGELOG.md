@@ -46,6 +46,16 @@ on every attack, are not comparable with earlier runs.
   `InvertedTimeStretchAttack`, `Mp3CompressionAttack`, `ResamplingPolyAttack`
   and `TimeStretchAttack`. `--init` now takes a preset, and
   `src/deepmarkpy/config_templates/` is renamed `src/deepmarkpy/presets/`.
+- `PhoneSimAttack`, in the `transmission` group: one phone call through
+  [phonesim](https://github.com/deepmark/phonesim) 0.3.0, which runs the real
+  telephony codecs (G.711, G.722, G.726, AMR-NB, AMR-WB, Opus) with frame
+  erasures, playout timing, level control and clock drift. It has one version
+  per phonesim profile, ten in all, so named without a version it runs every
+  profile. `profile_params_phonesim` passes a profile's own parameters, and
+  `seed_phonesim` with the audio decides the call. Its service (`phonesim`,
+  `PHONESIM_PORT`, default 10024) builds the AMR-capable ffmpeg with
+  phonesim's script and is deterministic. Selecting the `transmission` group
+  now runs these ten versions too and needs that service.
 
 ### Changed
 
@@ -72,6 +82,8 @@ on every attack, are not comparable with earlier runs.
   was the other way round.
 - A zero-bit model has no accuracy, BER or EMR: TP and FP are its whole
   measurement.
+- The basic report's attack-strength chart slants version names that are
+  too long to sit side by side, such as `PhoneSimAttack`'s.
 
 ### Fixed
 

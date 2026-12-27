@@ -29,6 +29,7 @@ ENGINES = {
     "attacks/speech_enhancement_2": ("SpeechEnhancement2Engine", "BaseAttackEngine"),
     "attacks/speech_tokenization": ("SpeechTokenizationEngine", "BaseAttackEngine"),
     "attacks/opus_codec": ("OpusCodecEngine", "BaseAttackEngine"),
+    "attacks/phonesim": ("PhoneSimEngine", "BaseAttackEngine"),
     "attacks/encodec": ("EncodecEngine", "BaseAttackEngine"),
     "attacks/descript_audio_codec": ("DescriptAudioCodecEngine", "BaseAttackEngine"),
     "models/audio_seal": ("AudioSealEngine", "BaseModelEngine"),

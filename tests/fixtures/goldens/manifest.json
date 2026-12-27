@@ -25,7 +25,8 @@
       "SpeechEnhancement2Attack",
       "SpeechTokenizationAttack",
       "OpusCodecAttack",
-      "NetworkTransmissionAttack"
+      "NetworkTransmissionAttack",
+      "PhoneSimAttack"
     ],
     "model-callback (need live models/registry; protected by discovery locks + unit suite; collusion_2 additionally unseedable \u2014 fresh default_rng at attack.py:129)": [
       "SameModelAttack",

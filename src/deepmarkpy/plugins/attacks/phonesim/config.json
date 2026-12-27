@@ -1,0 +1,53 @@
+{
+    "_comment": "One version per phonesim profile; 'default' is phonesim's own default profile, voip_to_cellular_narrowband. profile_params_phonesim holds a profile's parameters, e.g. {\"network\": \"poor\"}. seed_phonesim and the audio together decide the call, so a file gets the same call on every run.",
+    "default": {
+        "profile_phonesim": "voip_to_cellular_narrowband",
+        "profile_params_phonesim": {},
+        "seed_phonesim": 0
+    },
+    "pstn_g726": {
+        "profile_phonesim": "pstn_g726",
+        "profile_params_phonesim": {},
+        "seed_phonesim": 0
+    },
+    "pstn_narrowband": {
+        "profile_phonesim": "pstn_narrowband",
+        "profile_params_phonesim": {},
+        "seed_phonesim": 0
+    },
+    "stress_multi_transcode": {
+        "profile_phonesim": "stress_multi_transcode",
+        "profile_params_phonesim": {},
+        "seed_phonesim": 0
+    },
+    "trunk_g711_narrowband": {
+        "profile_phonesim": "trunk_g711_narrowband",
+        "profile_params_phonesim": {},
+        "seed_phonesim": 0
+    },
+    "trunk_to_cellular_narrowband": {
+        "profile_phonesim": "trunk_to_cellular_narrowband",
+        "profile_params_phonesim": {},
+        "seed_phonesim": 0
+    },
+    "voip_g722_wideband": {
+        "profile_phonesim": "voip_g722_wideband",
+        "profile_params_phonesim": {},
+        "seed_phonesim": 0
+    },
+    "voip_opus_fullband": {
+        "profile_phonesim": "voip_opus_fullband",
+        "profile_params_phonesim": {},
+        "seed_phonesim": 0
+    },
+    "voip_opus_wideband": {
+        "profile_phonesim": "voip_opus_wideband",
+        "profile_params_phonesim": {},
+        "seed_phonesim": 0
+    },
+    "voip_to_cellular_wideband": {
+        "profile_phonesim": "voip_to_cellular_wideband",
+        "profile_params_phonesim": {},
+        "seed_phonesim": 0
+    }
+}

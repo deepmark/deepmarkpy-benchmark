@@ -1,0 +1,34 @@
+{
+  "service": "phonesim",
+  "kind": "attack",
+  "recorded": "2026-12-27",
+  "image_id": "ebd371b63720ef04ddb99e043e6e00d8ec0fc847a3a1038e35cdbd9a39d1255a",
+  "classification": "deterministic",
+  "classification_note": null,
+  "endpoints": {
+    "/attack": {
+      "request_non_audio": {
+        "sampling_rate": 16000,
+        "profile": "voip_to_cellular_narrowband",
+        "profile_params": {},
+        "seed": 0
+      },
+      "response_status": 200,
+      "response_keys": [
+        "audio"
+      ],
+      "response_sha256": "ac4a0f6ef10312d61ba40fe9b871a6ecdc2f6d4673ba4533bd883e3c4b4ede87",
+      "double_call_identical": true,
+      "double_call_stats": [
+        {
+          "audio_len": 16000,
+          "audio_rms": 0.012813264541400903
+        },
+        {
+          "audio_len": 16000,
+          "audio_rms": 0.012813264541400903
+        }
+      ]
+    }
+  }
+}

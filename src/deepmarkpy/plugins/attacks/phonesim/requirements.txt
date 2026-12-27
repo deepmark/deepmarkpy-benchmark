@@ -1,0 +1,6 @@
+phonesim
+numpy
+torch
+pydantic
+fastapi
+uvicorn

@@ -194,7 +194,7 @@ that failed to load stops the run rather than shrinking it.
 | `audio_distortion` | `GaussianNoiseAttack`, `PinkNoiseAttack`, `SignInversionAttack`, `LPCAttack`, `AdditiveNoiseAttack` |
 | `desynchronization` | `TimeStretchAttack`, `PitchShiftAttack`, `InvertedTimeStretchAttack`, `ZeroCrossInsertsAttack`, `FlipSamplesAttack` |
 | `ai_attacks` | `SpeechEnhancement1Attack`, `SpeechEnhancement2Attack`, `SpeechTokenizationAttack`, `NeuralVocoderAttack`, `DiffusionAttack`, `VAEAttack` |
-| `transmission` | `ReplayAttack`, `NetworkTransmissionAttack` |
+| `transmission` | `ReplayAttack`, `NetworkTransmissionAttack`, `PhoneSimAttack` |
 
 `NoAttack`, the baseline, belongs to no group: name it in `attacks.list`
 (an empty selection includes it).
@@ -274,6 +274,35 @@ each row also names its version: `Codec2VocoderAttack_700 (default)`, ...,
 `Codec2VocoderAttack_3200 (hi)`. Supported bitrates: 700, 1200, 1300, 1400,
 1600, 2400, 3200 bps; any other value in `attack_parameters` is a validation
 error (`E045`).
+
+**Phone-Call Simulation Attack:**
+
+`PhoneSimAttack` sends the audio through one phone call simulated by
+[phonesim](https://github.com/deepmark/phonesim), which runs the real
+telephony codecs (G.711, G.722, G.726, AMR-NB, AMR-WB, Opus) with frame
+erasures, playout timing, level control and clock drift. Its service
+(`docker-compose up -d phonesim`) holds phonesim, the AMR-capable ffmpeg and
+libopus. Each version is one phonesim profile, so the attack named without a
+version runs all ten: `PhoneSimAttack (default)` is
+`voip_to_cellular_narrowband`, and the others carry their profile's name
+(`PhoneSimAttack (pstn_narrowband)`, ...). Name the ones you want as
+`PhoneSimAttack:pstn_narrowband`, or define your own, for example a mobile
+call on a poor network:
+
+```json
+"attack_parameters": {
+  "PhoneSimAttack:mobile_poor": {
+    "profile_phonesim": "trunk_to_cellular_narrowband",
+    "profile_params_phonesim": { "network": "poor" },
+    "seed_phonesim": 0
+  }
+},
+"attacks": { "list": ["PhoneSimAttack:mobile_poor"] }
+```
+
+The call a file gets (its level, band edges, erased frames and clock drift)
+is decided by `seed_phonesim` and the audio itself, so a run repeats; another
+seed gives the same files other calls.
 
 > **Attack naming convention:** Attack class names must not contain underscores.
 > The benchmark uses underscores as a separator between the base attack name and

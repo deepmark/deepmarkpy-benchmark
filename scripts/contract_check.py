@@ -83,6 +83,7 @@ SERVICES = {
     "diffusion": ("src/deepmarkpy/plugins/attacks/diffusion", 10002, "attack"),
     "neural_vocoder": ("src/deepmarkpy/plugins/attacks/neural_vocoder", 10004, "attack"),
     "opus_codec": ("src/deepmarkpy/plugins/attacks/opus_codec", 10023, "attack"),
+    "phonesim": ("src/deepmarkpy/plugins/attacks/phonesim", 10024, "attack"),
     "network_transmission": ("src/deepmarkpy/plugins/attacks/network_transmission", 10020, "attack"),
     "speech_enhancement1": ("src/deepmarkpy/plugins/attacks/speech_enhancement_1", 10005, "attack"),
     "speech_enhancement2": ("src/deepmarkpy/plugins/attacks/speech_enhancement_2", 10006, "attack"),
@@ -122,6 +123,12 @@ def build_attack_extra_fields(service: str, cfg: dict) -> dict:
     if service == "opus_codec":
         return {"bitrate": cfg["bitrate_opus_codec"],
                 "framesize": cfg["framesize_opus_codec"]}
+    if service == "phonesim":
+        # The default version: one profile stands for the service.
+        default = cfg["default"]
+        return {"profile": default["profile_phonesim"],
+                "profile_params": default["profile_params_phonesim"],
+                "seed": default["seed_phonesim"]}
     if service == "speech_enhancement1":
         # §4.3: recorded with noise_strength=0.0 in the request.
         return {"noise_strength": 0.0}

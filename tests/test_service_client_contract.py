@@ -17,7 +17,7 @@ PLUGINS_DIR = os.path.join(
 HTTP_ATTACKS = [
     "vae", "diffusion", "neural_vocoder", "speech_enhancement_1",
     "speech_enhancement_2", "speech_tokenization", "opus_codec",
-    "encodec", "descript_audio_codec", "network_transmission",
+    "encodec", "descript_audio_codec", "network_transmission", "phonesim",
 ]
 
 

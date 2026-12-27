@@ -190,6 +190,16 @@ services:
       - APP_PORT=${OPUS_CODEC_PORT}
     mem_limit: 3g
 
+  phonesim:
+    build:
+      context: .
+      dockerfile: src/deepmarkpy/plugins/attacks/phonesim/Dockerfile
+    ports:
+      - "127.0.0.1:${PHONESIM_PORT}:${PHONESIM_PORT}"
+    environment:
+      - APP_PORT=${PHONESIM_PORT}
+    mem_limit: 3g
+
   nisqa:
     build:
       context: .

@@ -254,9 +254,15 @@ def _line_series(series, output_path, xlabel, ylabel, title,
                             xytext=(0, 9), fontsize=8.5, color=color,
                             ha="center")
 
-    ax.set_xticks(np.arange(len(tick_labels)))
-    ax.set_xticklabels([plain(label) for label in tick_labels],
-                       fontsize=10, color="#555555")
+    labels = [plain(label) for label in tick_labels]
+    # Names wider than their share of the axis (a phonesim profile) are
+    # slanted, as the ranking chart slants attack names, and the legend moves
+    # down by their height. A 10 pt character is about 0.085 in wide.
+    longest = max(len(label) for label in labels)
+    slanted = 0.085 * longest > 0.8 * fig.get_figwidth() / len(labels)
+    ax.set_xticks(np.arange(len(labels)))
+    ax.set_xticklabels(labels, fontsize=10, color="#555555",
+                       **({"rotation": 35, "ha": "right"} if slanted else {}))
     ax.set_ylim(-5, 112)
     handles = None
     if chance_floor is not None:
@@ -269,7 +275,8 @@ def _line_series(series, output_path, xlabel, ylabel, title,
         ))
     ax.legend(handles=handles, frameon=False, fontsize=10,
               loc="upper center", ncol=min(len(usable) + 1, 4),
-              bbox_to_anchor=(0.5, _below_axes(fig, inches=0.75)))
+              bbox_to_anchor=(0.5, _below_axes(
+                  fig, inches=0.75 + (0.05 * longest if slanted else 0))))
     _style(ax, xlabel=xlabel, ylabel=ylabel, title=title, grid_axis="y")
     return _save(fig, output_path)
 
