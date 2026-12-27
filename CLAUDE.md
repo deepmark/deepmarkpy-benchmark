@@ -37,7 +37,7 @@ Since v2.0.0 the same discipline applies: discovery sets are locked by `tests/te
 python -m pytest tests/ -v
 ```
 
-Tests are in `tests/` and use `conftest.py` for shared fixtures (sample audio, watermarks, result dicts). Tests import the installed `deepmarkpy` package (`pip install -e .`).
+Tests are in `tests/` and use `conftest.py` for shared fixtures (sample audio, watermarks, result dicts). Tests import the installed `deepmarkpy` package (`pip install -e .[all,test]`).
 
 The test count moves whenever tests are added; `pytest tests/ --collect-only -q | tail -1` is authoritative. No Docker required for tests: `test_cli_end_to_end.py` drives `main()` against a throwaway in-process model plugin, so the CLI wiring is covered without any container. Most report tests assert on the `.tex` and stub out `compile_latex` with the `no_pdflatex` fixture; `test_report_generator.py`'s full-report tests run pdflatex where it is installed. Chart drawing is *not* stubbed — `test_report_figures.py` writes real PNGs and checks that every `\includegraphics` in a report points at a file that exists. `pywt` and `pyrubberband` are declared dependencies, so the full attack set loads and `test_attack_groups.py` is expected to pass. Golden replay tests (`test_native_goldens.py`) require byte-identical output where the machine and package versions match `tests/fixtures/goldens/manifest.json` (Darwin arm64; numpy 2.2.6, scipy 1.16.0, librosa 0.11.0, soundfile 0.13.1, audiocomplib 0.2.0), and agreement within `CROSS_ENV_RTOL` (1e-6 relative) anywhere else; they skip only when ffmpeg is missing (`Mp3CompressionAttack`) or an attack is not discovered.
 

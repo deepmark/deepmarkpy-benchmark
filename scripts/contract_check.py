@@ -2,7 +2,7 @@
 
 Usage (repo root; base image + services built per README; Docker running):
 
-    python scripts/contract_check.py record            # all 14 services
+    python scripts/contract_check.py record            # all services
     python scripts/contract_check.py record vae aware  # subset
     python scripts/contract_check.py verify            # re-record & compare
     python scripts/contract_check.py verify opus_codec
