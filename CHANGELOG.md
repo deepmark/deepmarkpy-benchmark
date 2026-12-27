@@ -82,6 +82,8 @@ on every attack, are not comparable with earlier runs.
   was the other way round.
 - A zero-bit model has no accuracy, BER or EMR: TP and FP are its whole
   measurement.
+- The basic report's attack-strength chart slants version names that are
+  too long to sit side by side, such as `PhoneSimAttack`'s.
 
 ### Fixed
 
