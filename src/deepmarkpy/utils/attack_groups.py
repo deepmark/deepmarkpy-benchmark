@@ -4,8 +4,8 @@
 name to the attacks it contains, and declares which quality /
 intelligibility metrics that family makes sense for. Those metric lists
 are the built-in default matrix (``MetricResolver.from_attack_groups``).
-The shipped benchmark and detection_reliability templates restate them by
-hand, and a test fails if the two drift.
+The shipped benchmark template restates them by hand, and a test fails if
+the two drift.
 
 ``ATTACK_SUBGROUPS`` refines one group -- ``audio_editing`` -- into four
 report-only subsections whose metric lists deliberately differ from the
@@ -258,6 +258,11 @@ def get_metric_caveat(attack_name, metric):
     the sample-aligned metrics register as damage. Expanded and version
     names (``SignInversionAttack (mild)``) carry their attack's caveats.
     """
+    if metric in ("anni_peak", "anni_med"):
+        return (
+            "measures small, aligned differences; timing or pitch changes and "
+            "speech codecs can make the score unreliable. Lower is better"
+        )
     for candidate in _name_candidates(attack_name):
         attack_caveats = _ATTACK_METRIC_CAVEATS.get(candidate, {})
         if metric in attack_caveats:

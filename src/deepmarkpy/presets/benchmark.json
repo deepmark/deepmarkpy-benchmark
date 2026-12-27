@@ -13,10 +13,10 @@
     "plugins_dir": null
   },
 
-  "_models": "Model class names; two or more adds a comparative report. Any of: AudioSealModel, AwareModel, PerthModel, SilentCipherModel, TimbreWMModel, WavMarkModel. Each one's Docker service must be running.",
+  "_models": "Model class names; two or more adds a comparative report. Any of: AudioSealModel, AwareModel, PerthModel, SilentCipherModel, TimbreWMModel, WavMarkModel. Each one's Docker service must be running. AudioSealModel, AwareModel and PerthModel set returns_is_watermarked in their config.json: every attack also runs on the clean file, and they report true and false positives per attack, with accuracy over the files they detected; PerthModel, zero-bit, reports TP and FP only.",
   "models": ["AudioSealModel"],
 
-  "_attacks": "groups and list are combined; leaving BOTH empty runs every attack. groups - any of: process_disruption, audio_editing, audio_distortion, desynchronization, ai_attacks, transmission. list - attack class names, optionally AttackName:version (e.g. GaussianNoiseAttack:aggressive).",
+  "_attacks": "groups and list are combined; leaving BOTH empty runs every attack. NoAttack, the no-attack baseline, belongs to no group: name it in list. groups - any of: process_disruption, audio_editing, audio_distortion, desynchronization, ai_attacks, transmission. list - attack class names, optionally AttackName:version (e.g. GaussianNoiseAttack:aggressive).",
   "attacks": {
     "groups": [],
     "list": []
@@ -35,10 +35,12 @@
   "_statistics": "Default statistics per metric, and the report column order. Any of: mean, std, median, p5, p10, p95, p99, worst_case. Delete this key to get all eight.",
   "statistics": ["mean", "std", "median", "p5", "p95", "worst_case"],
 
-  "_metrics": "Per metric: enabled (true/false) and statistics (a subset of the list above). Metrics - accuracy (always on, cannot be disabled), ber, emr (a count, takes NO statistics), pesq, psnr, si_sdr, mcd, visqol, stoi, sii, ncm, nisqa_mos, nisqa_noi, nisqa_dis, nisqa_col, nisqa_loud. A metric named nowhere is off.",
+  "_metrics": "Per metric: enabled (true/false) and statistics (a subset of the list above). Metrics - accuracy (always on, cannot be disabled), ber, emr (a count, takes NO statistics), pesq, psnr, si_sdr, mcd, visqol, anni_peak, anni_med, stoi, sii, ncm, nisqa_mos, nisqa_noi, nisqa_dis, nisqa_col, nisqa_loud. A metric named nowhere is off.",
   "metrics": {
     "_defaults": "Baseline for every group. The signal metrics are OFF here and each group below switches on the ones that are meaningful for it, so a group section reads as a positive list of what it reports. accuracy/ber/emr are free (all three come from the accuracy array) and apply everywhere.",
+    "_anni": "ANNI is opt-in; install deepmarkpy[anni]. Lower is better.",
     "defaults": {
+      "anni_peak": { "enabled": false }, "anni_med": { "enabled": false },
       "accuracy": { "enabled": true, "statistics": ["mean", "std", "median", "p5", "p10", "p95", "p99", "worst_case"] },
       "ber": { "enabled": true },
       "emr": { "enabled": true },
@@ -165,7 +167,7 @@
   "_crop_before_attack": "Percentage cropped from the START of the watermarked audio before each attack, to test a watermark that cannot rely on being aligned. A number greater than 0 and less than 100, or null to disable.",
   "crop_before_attack": null,
 
-  "_efficiency": "What the run cost in time and memory, kept apart from the metrics block above. Those describe the watermarking method and reproduce from a seed; these describe this machine on this day and do not. enabled: false means none of it is measured. Metrics - embed_latency, detect_latency, attack_latency (seconds), container_footprint (MiB).",
+  "_efficiency": "What the run cost in time and memory, kept apart from the metrics block above. Those describe the watermarking method and reproduce from a seed; these describe this machine on this day and do not. enabled: false means none of it is measured. Metrics - embed_latency, detect_latency, attack_latency (seconds), embed_rtf, detect_rtf, attack_rtf (real-time factor: the time over the duration of the audio processed, below 1 is faster than real time), container_footprint (MiB).",
   "_efficiency_caveat": "A native attack is timed as pure computation; one running in Docker includes base64 encoding of the audio and the HTTP round trip, so the two are not comparable. The first call to a cold container also pays for loading the model.",
   "efficiency": {
     "enabled": false,
@@ -173,6 +175,9 @@
       "embed_latency": { "enabled": true, "statistics": ["mean", "worst_case"] },
       "detect_latency": { "enabled": true, "statistics": ["mean", "worst_case"] },
       "attack_latency": { "enabled": true, "statistics": ["mean", "p95", "worst_case"] },
+      "embed_rtf": { "enabled": true, "statistics": ["mean", "worst_case"] },
+      "detect_rtf": { "enabled": true, "statistics": ["mean", "worst_case"] },
+      "attack_rtf": { "enabled": true, "statistics": ["mean", "worst_case"] },
       "_container_footprint": "Resident memory, in MiB, of each running container the run used (the model's, every dockerized attack's, and NISQA's when a NISQA metric is on), read via the docker CLI while warm. It is the WHOLE service - weights, Python runtime, web server - not the size of a model, and the services load their weights at start so a container can never be measured empty. A service is absent when docker is unavailable or no running container publishes its port.",
       "container_footprint": { "enabled": false }
     }
