@@ -749,6 +749,9 @@ We welcome contributions! Feel free to:
 - Suggest new features
 - Submit pull requests
 
+Open pull requests against `dev`. `main` holds releases: it moves only by a
+release pull request from `dev`, and each release is tagged there.
+
 Benchmark behavior is intentionally frozen in this release line: known
 quirks are catalogued internally and scheduled for a dedicated fix
 release. Avoid changing observable behavior in passing — the golden and
