@@ -1,9 +1,13 @@
 # main takes the release pull request from dev and nothing else, except
 # Dependabot's security updates, which GitHub always opens against the
 # default branch. The job is a required check on main.
+#
+# pull_request_target runs this file as it is on main, so a pull request
+# cannot edit the check that gates it. That is safe here: the job checks
+# out nothing, has no permissions and only reads the event.
 name: release source
 on:
-  pull_request:
+  pull_request_target:
     branches: [main]
 permissions: {}
 jobs:
