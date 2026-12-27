@@ -187,6 +187,6 @@ class TestPackagedModulesReachTheImages:
                 )
 
     def test_the_wire_module_is_packaged(self):
-        """It is imported by all 16 services and was added after the base was
+        """It is imported by every service and was added after the base was
         last built, which is exactly how the stale-base failure happened."""
         assert "deepmarkpy.core.wire" in self._package_modules()

@@ -95,9 +95,17 @@ pip install -r requirements.txt
 ### 4. Install Docker (For AI-Based Attacks and Models)
 If you plan to use AI-powered attacks or models, install [Docker](https://docs.docker.com/engine/install/) and [Docker Compose](https://docs.docker.com/compose/install/).
 
-### 5. Install Rubberband (Windows Only)
+### 5. Install Rubberband (For Time Stretch and Pitch Shift Attacks)
 
-If using time stretch and pitch shift attacks on Windows, you'll need Rubberband CLI:
+The time stretch, inverted time stretch and pitch shift attacks call the
+Rubber Band command-line tool. Without it they log a warning and fall back to
+librosa, which gives different audio.
+
+Linux (Debian/Ubuntu): `sudo apt-get install rubberband-cli`
+
+macOS: `brew install rubberband`
+
+Windows:
 
 1. Download Rubberband CLI:
    - Get Windows executable from [Rubber Band website](https://breakfastquay.com/rubberband/)
@@ -275,6 +283,12 @@ each row also names its version: `Codec2VocoderAttack_700 (default)`, ...,
 1600, 2400, 3200 bps; any other value in `attack_parameters` is a validation
 error (`E045`).
 
+> **Attack naming convention:** Attack class names must not contain underscores.
+> The benchmark uses underscores as a separator between the base attack name and
+> a parameter suffix (e.g. `Codec2VocoderAttack_700`). If an attack name contains
+> an underscore, the group lookup will incorrectly treat the part after the last
+> underscore as a suffix.
+
 **Phone-Call Simulation Attack:**
 
 `PhoneSimAttack` sends the audio through one phone call simulated by
@@ -303,12 +317,6 @@ call on a poor network:
 The call a file gets (its level, band edges, erased frames and clock drift)
 is decided by `seed_phonesim` and the audio itself, so a run repeats; another
 seed gives the same files other calls.
-
-> **Attack naming convention:** Attack class names must not contain underscores.
-> The benchmark uses underscores as a separator between the base attack name and
-> a parameter suffix (e.g. `Codec2VocoderAttack_700`). If an attack name contains
-> an underscore, the group lookup will incorrectly treat the part after the last
-> underscore as a suffix.
 
 ### Configuration Files
 
@@ -650,7 +658,7 @@ class NewAttack(BaseAttack):
     standard layout:
 
   - Add `inference.py` holding all inference logic in one class deriving
-    from `BaseAttackEngine`, named after the plugin, plus the stable alias:
+    from `BaseAttackEngine`, named after the plugin:
 
     ```python
     import numpy as np
@@ -662,13 +670,11 @@ class NewAttack(BaseAttack):
 
         def apply(self, audio, sampling_rate: int, **params) -> np.ndarray:
             """Return the attacked audio."""
-
-    Engine = NewAttackEngine
     ```
 
   - Add `app.py`: a thin FastAPI adapter that parses the request, calls the
     engine, and serializes the result. Keep inference out of it.
-  - Add port to the .env file.
+  - Add its port to `.env.example` and to your `.env`.
   - Write a Dockerfile to containerize it.
   - Add it to docker-compose.yml.
 
@@ -677,6 +683,34 @@ class NewAttack(BaseAttack):
 # Add it to your config file's attacks.list, then:
 deepmark-benchmark --config my_config.json --wav_files_dir /path/to/audio
 ```
+
+6.	Register It for the Tests
+
+    The test suite pins the plugin registry, so a pull request that adds an
+    attack also adds it to:
+
+  - `CANONICAL_ATTACK_DIRS` in `tests/test_discovery_lock.py`.
+  - A group in `src/deepmarkpy/utils/attack_groups.py`, and the group table
+    above.
+  - `EXCLUSIONS` in `scripts/generate_native_goldens.py` and `exclusions` in
+    `tests/fixtures/goldens/manifest.json`, until its golden is recorded on
+    the canonical machine. A containerized attack stays there: its HTTP
+    contract covers it.
+  - For a containerized attack: `ENGINES` in `tests/test_engine_contract.py`,
+    `HTTP_ATTACKS` in `tests/test_service_client_contract.py`, `ALL_SERVICES`
+    and `EXPECTED_CLASSIFICATION` in `tests/test_contract_fixtures.py`,
+    `SERVICES` in `scripts/contract_check.py`, `SERVICE_TO_PLUGIN` in
+    `scripts/capture_image_constraints.py`, `.github/dependabot.yml`, and the
+    tables in `docs/CONSUMING.md` and `tests/fixtures/contracts/README.md`.
+    Its pins and its contract are recorded from the built image:
+
+    ```bash
+    python scripts/capture_image_constraints.py new_attack
+    python scripts/contract_check.py record new_attack
+    ```
+
+    [`PhoneSimAttack`](https://github.com/deepmark/deepmarkpy-benchmark/pull/66)
+    is a complete example.
 
 ### Adding a New Watermarking Model
 
@@ -736,7 +770,7 @@ class NewModel(BaseModel):
     Models that load ML weights run as containers, with `model.py` acting as
     a thin HTTP client. Add `inference.py` with an engine class deriving
     from `BaseModelEngine`, plus a thin `app.py`, a Dockerfile, a port in
-    `.env`, and a `docker-compose.yml` service:
+    `.env.example`, and a `docker-compose.yml` service:
 
     ```python
     import numpy as np
@@ -751,8 +785,6 @@ class NewModel(BaseModel):
 
         def detect(self, audio, sampling_rate: int):
             """Return the detected watermark."""
-
-    Engine = NewModelEngine
     ```
 
 5.	Run the Benchmark with the New Model
@@ -760,6 +792,11 @@ class NewModel(BaseModel):
 # Put "NewModel" in your config file's models list, then:
 deepmark-benchmark --config my_config.json --wav_files_dir /path/to/audio
 ```
+
+6.	Register It for the Tests
+
+    As for an attack (step 6 above), with `CANONICAL_MODEL_DIRS` in place of
+    `CANONICAL_ATTACK_DIRS` and no group, golden or `HTTP_ATTACKS` entry.
 
 ### Docker Integration
 

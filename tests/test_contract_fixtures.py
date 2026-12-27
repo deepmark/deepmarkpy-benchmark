@@ -16,7 +16,7 @@ import pytest
 
 CONTRACTS_DIR = os.path.join(os.path.dirname(__file__), "fixtures", "contracts")
 
-# The 14 compose services (docker-compose.yml service names).
+# The compose services with a contract (docker-compose.yml service names).
 ALL_SERVICES = frozenset({
     "audioseal", "aware", "perth", "silentcipher", "timbrewm", "wavmark",
     "vae", "diffusion", "neural_vocoder", "opus_codec", "phonesim",
