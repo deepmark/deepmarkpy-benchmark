@@ -750,7 +750,8 @@ We welcome contributions! Feel free to:
 - Submit pull requests
 
 Open pull requests against `dev`. `main` holds releases: it moves only by a
-release pull request from `dev`, and each release is tagged there.
+release pull request from `dev`, and each release is tagged there. A check
+fails a pull request into `main` that comes from anywhere else.
 
 Benchmark behavior is intentionally frozen in this release line: known
 quirks are catalogued internally and scheduled for a dedicated fix
