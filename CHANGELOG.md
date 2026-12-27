@@ -1,8 +1,6 @@
 # Changelog
 
-## Unreleased
-
-## v4.0.0 — 2026-11-19
+## v4.0.0 — unreleased
 
 **A model that decides whether a watermark is present is scored on that
 decision in benchmark mode, now the only mode, and eight attack defaults
@@ -30,6 +28,8 @@ on every attack, are not comparable with earlier runs.
 - Models declaring `returns_is_watermarked` (AudioSeal, AWARE, Perth) are
   scored on true and false positives, with accuracy and BER over the detected
   files only; Perth, a zero-bit model, on TP and FP alone.
+- Selecting the `transmission` group also runs `PhoneSimAttack`'s ten
+  versions, which need the `phonesim` service.
 
 ### Added
 
@@ -92,6 +92,8 @@ on every attack, are not comparable with earlier runs.
   `PHONESIM_PORT`, default 10024) builds the AMR-capable ffmpeg with
   phonesim's script and is deterministic. Selecting the `transmission` group
   now runs these ten versions too and needs that service.
+- A `test` extra with pytest and PyYAML, which the tests import:
+  `pip install -e .[all,test]` (#65).
 
 ### Changed
 
@@ -127,6 +129,9 @@ on every attack, are not comparable with earlier runs.
 - The root `requirements.txt` drops 26 pins nothing it installs uses (the
   FastAPI and transformers stack of an old freeze) and moves `urllib3` to
   2.8.0 (#55).
+- Pull requests target `dev`. `main` takes only the release pull request
+  from `dev`, which the `release-source` check enforces, and Dependabot's
+  version updates go to `dev` (#68, #70).
 
 ### Fixed
 
@@ -154,6 +159,9 @@ on every attack, are not comparable with earlier runs.
 - A failing attack is named in the log, with the file it failed on.
 - The `neural_vocoder` image sets `APP_PORT` and `HOST` in its final stage,
   so it builds under Podman/buildah.
+- `STFTQuantizationAttack` returns audio of the input's length. It returned
+  a whole number of hops, 16384 samples for 16000, so its SNR was missing on
+  nearly every file (#49).
 
 ### Removed
 
