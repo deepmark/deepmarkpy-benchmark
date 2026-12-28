@@ -95,9 +95,17 @@ pip install -r requirements.txt
 ### 4. Install Docker (For AI-Based Attacks and Models)
 If you plan to use AI-powered attacks or models, install [Docker](https://docs.docker.com/engine/install/) and [Docker Compose](https://docs.docker.com/compose/install/).
 
-### 5. Install Rubberband (Windows Only)
+### 5. Install Rubberband (For Time Stretch and Pitch Shift Attacks)
 
-If using time stretch and pitch shift attacks on Windows, you'll need Rubberband CLI:
+The time stretch, inverted time stretch and pitch shift attacks call the
+Rubber Band command-line tool. Without it they log a warning and fall back to
+librosa, which gives different audio.
+
+Linux (Debian/Ubuntu): `sudo apt-get install rubberband-cli`
+
+macOS: `brew install rubberband`
+
+Windows:
 
 1. Download Rubberband CLI:
    - Get Windows executable from [Rubber Band website](https://breakfastquay.com/rubberband/)
@@ -194,10 +202,25 @@ that failed to load stops the run rather than shrinking it.
 | `audio_distortion` | `GaussianNoiseAttack`, `PinkNoiseAttack`, `SignInversionAttack`, `LPCAttack`, `AdditiveNoiseAttack` |
 | `desynchronization` | `TimeStretchAttack`, `PitchShiftAttack`, `InvertedTimeStretchAttack`, `ZeroCrossInsertsAttack`, `FlipSamplesAttack` |
 | `ai_attacks` | `SpeechEnhancement1Attack`, `SpeechEnhancement2Attack`, `SpeechTokenizationAttack`, `NeuralVocoderAttack`, `DiffusionAttack`, `VAEAttack` |
-| `transmission` | `ReplayAttack`, `NetworkTransmissionAttack` |
+| `transmission` | `ReplayAttack`, `NetworkTransmissionAttack`, `PhoneSimAttack` |
 
 `NoAttack`, the baseline, belongs to no group: name it in `attacks.list`
 (an empty selection includes it).
+
+`CrossModelAttack` watermarks the file again with a second model, drawn for
+each file from every discovered model except the one being evaluated, so it
+needs all their services running; they are checked before the run, like the
+evaluated model's. The draw follows `general.seed`, and each row of
+`benchmark_results.json` names its model under `cross_model`. To use one model
+for every file, name it:
+
+```json
+"attack_parameters": {
+  "CrossModelAttack": {"different_model_name_cross_model": "WavMarkModel"}
+}
+```
+
+The evaluated model itself is refused (`E048`): that is `SameModelAttack`.
 
 **True and false positives.** A model whose `config.json` sets
 `returns_is_watermarked` (AudioSeal, AWARE and Perth do) is scored on its own
@@ -280,6 +303,35 @@ error (`E045`).
 > a parameter suffix (e.g. `Codec2VocoderAttack_700`). If an attack name contains
 > an underscore, the group lookup will incorrectly treat the part after the last
 > underscore as a suffix.
+
+**Phone-Call Simulation Attack:**
+
+`PhoneSimAttack` sends the audio through one phone call simulated by
+[phonesim](https://github.com/deepmark/phonesim), which runs the real
+telephony codecs (G.711, G.722, G.726, AMR-NB, AMR-WB, Opus) with frame
+erasures, playout timing, level control and clock drift. Its service
+(`docker-compose up -d phonesim`) holds phonesim, the AMR-capable ffmpeg and
+libopus. Each version is one phonesim profile, so the attack named without a
+version runs all ten: `PhoneSimAttack (default)` is
+`voip_to_cellular_narrowband`, and the others carry their profile's name
+(`PhoneSimAttack (pstn_narrowband)`, ...). Name the ones you want as
+`PhoneSimAttack:pstn_narrowband`, or define your own, for example a mobile
+call on a poor network:
+
+```json
+"attack_parameters": {
+  "PhoneSimAttack:mobile_poor": {
+    "profile_phonesim": "trunk_to_cellular_narrowband",
+    "profile_params_phonesim": { "network": "poor" },
+    "seed_phonesim": 0
+  }
+},
+"attacks": { "list": ["PhoneSimAttack:mobile_poor"] }
+```
+
+The call a file gets (its level, band edges, erased frames and clock drift)
+is decided by `seed_phonesim` and the audio itself, so a run repeats; another
+seed gives the same files other calls.
 
 ### Configuration Files
 
@@ -456,9 +508,10 @@ every benchmark run, with no extra setting:
   `NoAttack` row gives the rates with no attack at all.
 
 Every attack therefore runs twice per file for these models, except
-`SameModelAttack`, `CollusionAttack` and `Collusion2Attack`: they embed with
-the model itself, so a clean file put through them carries a real watermark,
-and their FP is not measured (`--` in the reports). An attack after which no
+`SameModelAttack`, `CollusionAttack`, `Collusion2Attack` and `ZeroBitCollusionAttack`:
+they embed with the model itself or splice with the clean reference, so a clean
+file put through them carries a real watermark or is an identical copy, and
+their FP is not measured (`--` in the reports). An attack after which no
 file is detected has no accuracy; the summary names it rather than leaving it
 out of the mean silently, and lists it first among the most damaging. The
 `NoAttack` row is the baseline: the summary states it on its own line and
@@ -553,7 +606,8 @@ watermark, embedding, and every attack that runs in the CLI. So `--seed`
 draws the same numbers, and Codec2 sees the same history. If an attack changes
 its input in place, or the host RNG is drawn from off that thread, the run
 stops with an error rather than give results a sequential run would not.
-Only benchmark mode is pipelined.
+When a run fails, the calls already running finish before the error is raised,
+so none overlaps the next model's run. Only benchmark mode is pipelined.
 
 The dockerized attacks share one lane, so their services run one at a time,
 as they do sequentially: a service on the CPU uses every core, and two of them
@@ -620,7 +674,7 @@ class NewAttack(BaseAttack):
     standard layout:
 
   - Add `inference.py` holding all inference logic in one class deriving
-    from `BaseAttackEngine`, named after the plugin, plus the stable alias:
+    from `BaseAttackEngine`, named after the plugin:
 
     ```python
     import numpy as np
@@ -632,13 +686,11 @@ class NewAttack(BaseAttack):
 
         def apply(self, audio, sampling_rate: int, **params) -> np.ndarray:
             """Return the attacked audio."""
-
-    Engine = NewAttackEngine
     ```
 
   - Add `app.py`: a thin FastAPI adapter that parses the request, calls the
     engine, and serializes the result. Keep inference out of it.
-  - Add port to the .env file.
+  - Add its port to `.env.example` and to your `.env`.
   - Write a Dockerfile to containerize it.
   - Add it to docker-compose.yml.
 
@@ -647,6 +699,34 @@ class NewAttack(BaseAttack):
 # Add it to your config file's attacks.list, then:
 deepmark-benchmark --config my_config.json --wav_files_dir /path/to/audio
 ```
+
+6.	Register It for the Tests
+
+    The test suite pins the plugin registry, so a pull request that adds an
+    attack also adds it to:
+
+  - `CANONICAL_ATTACK_DIRS` in `tests/test_discovery_lock.py`.
+  - A group in `src/deepmarkpy/utils/attack_groups.py`, and the group table
+    above.
+  - `EXCLUSIONS` in `scripts/generate_native_goldens.py` and `exclusions` in
+    `tests/fixtures/goldens/manifest.json`, until its golden is recorded on
+    the canonical machine. A containerized attack stays there: its HTTP
+    contract covers it.
+  - For a containerized attack: `ENGINES` in `tests/test_engine_contract.py`,
+    `HTTP_ATTACKS` in `tests/test_service_client_contract.py`, `ALL_SERVICES`
+    and `EXPECTED_CLASSIFICATION` in `tests/test_contract_fixtures.py`,
+    `SERVICES` in `scripts/contract_check.py`, `SERVICE_TO_PLUGIN` in
+    `scripts/capture_image_constraints.py`, `.github/dependabot.yml`, and the
+    tables in `docs/CONSUMING.md` and `tests/fixtures/contracts/README.md`.
+    Its pins and its contract are recorded from the built image:
+
+    ```bash
+    python scripts/capture_image_constraints.py new_attack
+    python scripts/contract_check.py record new_attack
+    ```
+
+    [`PhoneSimAttack`](https://github.com/deepmark/deepmarkpy-benchmark/pull/66)
+    is a complete example.
 
 ### Adding a New Watermarking Model
 
@@ -706,7 +786,7 @@ class NewModel(BaseModel):
     Models that load ML weights run as containers, with `model.py` acting as
     a thin HTTP client. Add `inference.py` with an engine class deriving
     from `BaseModelEngine`, plus a thin `app.py`, a Dockerfile, a port in
-    `.env`, and a `docker-compose.yml` service:
+    `.env.example`, and a `docker-compose.yml` service:
 
     ```python
     import numpy as np
@@ -721,8 +801,6 @@ class NewModel(BaseModel):
 
         def detect(self, audio, sampling_rate: int):
             """Return the detected watermark."""
-
-    Engine = NewModelEngine
     ```
 
 5.	Run the Benchmark with the New Model
@@ -731,10 +809,16 @@ class NewModel(BaseModel):
 deepmark-benchmark --config my_config.json --wav_files_dir /path/to/audio
 ```
 
+6.	Register It for the Tests
+
+    As for an attack (step 6 above), with `CANONICAL_MODEL_DIRS` in place of
+    `CANONICAL_ATTACK_DIRS` and no group, golden or `HTTP_ATTACKS` entry.
+
 ### Docker Integration
 
 To run AI-based plugins inside Docker:
 ```Shell
+docker build -f Dockerfile.base -t ml-services-base:latest .
 docker-compose up --build -d
 ```
 To stop:
@@ -749,10 +833,16 @@ We welcome contributions! Feel free to:
 - Suggest new features
 - Submit pull requests
 
-Benchmark behavior is intentionally frozen in this release line: known
-quirks are catalogued internally and scheduled for a dedicated fix
-release. Avoid changing observable behavior in passing — the golden and
+Open pull requests against `dev`. `main` holds releases: it moves only by a
+release pull request from `dev`, and each release is tagged there. A check
+fails a pull request into `main` that comes from anywhere else.
+
+Benchmark behavior changes only on purpose, in a release whose changelog
+says so. Avoid changing observable behavior in passing — the golden and
 contract fixture suites under `tests/fixtures/` will fail if you do.
+
+To run the tests, install the `test` extra: `pip install -e .[all,test]`, then
+`python -m pytest tests/ -v`.
 
 ## Citation
 

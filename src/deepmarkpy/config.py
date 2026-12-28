@@ -478,6 +478,7 @@ class _Validator:
         self.errors: List[ConfigIssue] = []
         self.warnings: List[ConfigIssue] = []
         self.raw: Dict[str, Any] = {}
+        self.selected_models: List[str] = []
         self.data = data
         self.mode: Optional[str] = None
 
@@ -539,7 +540,7 @@ class _Validator:
         self._check_top_level_keys()
 
         general = self._check_general()
-        models = self._check_models()
+        models = self.selected_models = self._check_models()
         # Before _check_attacks, which needs to know the versions this file
         # defines in order to accept them in attacks.list.
         parameter_overrides, synthetic_versions = self._check_attack_parameters()
@@ -1041,17 +1042,37 @@ class _Validator:
                     continue
             if key == "different_model_name_cross_model" \
                     and defaults is not None \
-                    and self.models_registry is not None \
-                    and params[key] not in self.models_registry:
-                known = sorted(self.models_registry)
-                self.error(
-                    "E011", key_path,
-                    f"unknown model. Discovered models: {', '.join(known)}.",
-                    value=params[key], suggestion=_suggest(params[key], known),
-                )
+                    and not self._check_cross_model(key_path, params[key]):
                 continue
             resolved[key] = params[key]
         return resolved
+
+    def _check_cross_model(self, path, name) -> bool:
+        """Whether CrossModelAttack can embed with ``name`` in this run."""
+        from deepmarkpy.benchmark import RANDOM_CROSS_MODEL
+        if name == RANDOM_CROSS_MODEL:
+            return True
+        if self.models_registry is not None and name not in self.models_registry:
+            known = sorted(self.models_registry)
+            self.error(
+                "E011", path,
+                f"unknown model. Discovered models: {', '.join(known)}; "
+                f"'{RANDOM_CROSS_MODEL}' draws one of them for each file.",
+                value=name, suggestion=_suggest(name, known),
+            )
+            return False
+        if name in self.selected_models:
+            self.error(
+                "E048", path,
+                f"this model is evaluated by this run, and CrossModelAttack "
+                f"needs a different one: embedding with the evaluated model "
+                f"again is SameModelAttack. Name a model that is not under "
+                f"'models', or '{RANDOM_CROSS_MODEL}' to draw one of the "
+                f"others for each file.",
+                value=name,
+            )
+            return False
+        return True
 
     # -- statistics ----------------------------------------------------
 

@@ -10,14 +10,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # cpu (the default), or a CUDA build such as cu126 for the GPU variant of the
 # services docker-compose.gpu.yml runs. The constraint pins torch==2.7.1,
-# which either local build satisfies.
+# which either local build satisfies. torchaudio is asked for without the
+# variant: its aarch64 wheel carries none, and on x86_64 pip still takes the
+# index's 2.7.1+${TORCH_VARIANT}, which sorts above PyPI's plain 2.7.1.
 ARG TORCH_VARIANT=cpu
 
 COPY constraints.base.txt /constraints.base.txt
 RUN pip install --no-cache-dir --timeout 600 \
     -c /constraints.base.txt \
     torch==2.7.1+${TORCH_VARIANT} \
-    torchaudio==2.7.1+${TORCH_VARIANT} \
+    torchaudio==2.7.1 \
     --extra-index-url https://download.pytorch.org/whl/${TORCH_VARIANT} \
     numpy \
     scipy \

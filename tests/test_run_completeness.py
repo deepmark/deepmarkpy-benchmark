@@ -170,14 +170,14 @@ class TestCrossModelReceivesItsSecondModel:
                 "the resolved name is not passed to the attack"
             )
 
-    def test_the_plugin_default_second_model_is_discovered(self):
+    def test_the_plugin_default_draws_from_every_other_model(self):
+        from deepmarkpy.benchmark import cross_model_candidates
+
         benchmark = Benchmark()
-        entry = benchmark.attacks["CrossModelAttack"]
-        default = (entry.get("config") or {}).get(
-            "different_model_name_cross_model")
-        assert default in benchmark.models, (
-            f"the plugin default {default!r} is not a discovered model"
-        )
+        for evaluated in benchmark.models:
+            candidates = cross_model_candidates(
+                {}, benchmark.attacks, benchmark.models, evaluated)
+            assert set(candidates) == set(benchmark.models) - {evaluated}
 
     def test_an_unknown_second_model_stops_the_run_before_any_audio(
         self, tmp_path, monkeypatch,

@@ -1,0 +1,27 @@
+# main takes the release pull request from dev and nothing else, except
+# Dependabot's security updates, which GitHub always opens against the
+# default branch. The job is a required check on main.
+#
+# pull_request_target runs this file as it is on main, so a pull request
+# cannot edit the check that gates it. That is safe here: the job checks
+# out nothing, has no permissions and only reads the event.
+name: release source
+on:
+  pull_request_target:
+    branches: [main]
+permissions: {}
+jobs:
+  release-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: The pull request comes from dev
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          if [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ] && [ "$HEAD_REF" = "dev" ]; then exit 0; fi
+          if [ "$AUTHOR" = "dependabot[bot]" ]; then exit 0; fi
+          echo "::error::Pull requests go to dev. main takes only the release pull request from dev and Dependabot's security updates. Change this pull request's base to dev."
+          exit 1

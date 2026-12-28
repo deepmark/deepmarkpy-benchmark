@@ -114,7 +114,7 @@ EXCLUSIONS = {
         "VAEAttack", "DiffusionAttack", "NeuralVocoderAttack",
         "SpeechEnhancement1Attack", "SpeechEnhancement2Attack",
         "SpeechTokenizationAttack", "OpusCodecAttack",
-        "NetworkTransmissionAttack",
+        "NetworkTransmissionAttack", "PhoneSimAttack",
     ],
     "model-callback (need live models/registry; protected by discovery locks"
     " + unit suite; collusion_2 additionally unseedable — fresh default_rng"

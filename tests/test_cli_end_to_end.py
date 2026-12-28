@@ -67,10 +67,11 @@ class DummyWatermarkModel(BaseModel):
         return detect_output is not None and len(detect_output) > 0
 '''
 
-# No shipped attack declares parameter presets -- every plugin config.json
-# holds one flat parameter set -- so the plugin-declared-version path is
-# exercised by a throwaway attack this file installs, exactly as the model
-# side is. Naming it without a version expands into one run per preset;
+# Of the shipped attacks only PhoneSimAttack declares parameter presets, and
+# it needs its service -- every other plugin config.json holds one flat
+# parameter set -- so the plugin-declared-version path is exercised by a
+# throwaway attack this file installs, exactly as the model side is.
+# Naming it without a version expands into one run per preset;
 # pin one, and the report labels it with the version it used.
 ATTACK_SOURCE = '''
 import numpy as np
@@ -771,7 +772,8 @@ class TestServiceProbe:
     def _benchmark():
         model_cls = type("Slow", (), {"__init__": lambda self: setattr(
             self, "base_url", "http://localhost:9/")})
-        return type("_B", (), {"models": {"SlowModel": {"class": model_cls}}})()
+        return type("_B", (), {"models": {"SlowModel": {"class": model_cls}},
+                               "attacks": {}})()
 
     @staticmethod
     def _config():
@@ -814,6 +816,27 @@ class TestServiceProbe:
         )
         assert len(messages) == 1
         assert "docker compose up -d slow" in messages[0]
+
+    def test_the_models_cross_model_attack_may_draw_are_probed_too(self, monkeypatch):
+        """A stopped one would fail the run at the first file that draws it."""
+        import requests
+
+        from deepmarkpy.config import ModeConfig
+
+        def down(url, timeout=None):
+            raise requests.ConnectionError("down")
+
+        model_cls = type("M", (), {"base_url": "http://localhost:9/"})
+        benchmark = type("_B", (), {
+            "models": {n: {"class": model_cls} for n in ("SlowModel", "OtherModel")},
+            "attacks": {"CrossModelAttack": {"config": {
+                "different_model_name_cross_model": "random"}}},
+        })()
+        monkeypatch.setattr(requests, "get", down)
+        config = ModeConfig(mode="benchmark", source="c.json", models=["SlowModel"])
+        messages = run_module._unreachable_model_services(benchmark, [config], wait=False)
+        assert ["CrossModelAttack may embed with it" in m for m in messages] == [False, True]
+        assert "'OtherModel'" in messages[1]
 
     def test_validate_only_does_not_wait(self, monkeypatch):
         """--validate-only is the flag you use BEFORE starting containers."""

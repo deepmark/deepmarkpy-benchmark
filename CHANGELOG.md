@@ -1,13 +1,55 @@
 # Changelog
 
-## v4.0.0 — unreleased
+## v4.0.0 — 2026-12-28
 
 **A model that decides whether a watermark is present is scored on that
-decision in benchmark mode, now the only mode, and eight attack defaults
+decision in benchmark mode, now the only mode, and nine attack defaults
 change.** Results for the changed attacks, and for AudioSeal, AWARE and Perth
 on every attack, are not comparable with earlier runs.
 
+### Upgrading from 3.x
+
+- The `no_attacks` and `detection_reliability` modes are gone, with
+  `--no_attacks`, `--detection_reliability`, their `--init` options, their
+  reports and `E012`, `E025`, `E028` and `E044`. Select the `NoAttack` attack
+  in benchmark mode instead.
+- Renamed attack parameters: `cutoff_freq_per_sr_lowpass` →
+  `cutoff_freq_lowpass`, `down_factor_resampling_poly` →
+  `target_sr_resampling_poly`. 3.x configs using the old names fail
+  validation (`E018`).
+- `src/deepmarkpy/config_templates/` is now `src/deepmarkpy/presets/`, and
+  `--init` takes a preset name (`benchmark`, `default`, `default_sweep`).
+- Eight attack defaults change in strength, so results are not comparable
+  with 3.x:
+  `GaussianNoiseAttack` 35 → 25 dB, `PinkNoiseAttack` 25 → 35 dB,
+  `BandstopFilterAttack` 350–500 → 1000–1200 Hz, `Mp3CompressionAttack`
+  quality 3 → 9, `SpeechEnhancement1Attack` noise 0.01 → 0,
+  `TimeStretchAttack` 1.4 → 1.25, `InvertedTimeStretchAttack` 0.8 → 1.4,
+  `LowpassFilterAttack` → 3400 Hz at every sampling rate.
+- Models declaring `returns_is_watermarked` (AudioSeal, AWARE, Perth) are
+  scored on true and false positives, with accuracy and BER over the detected
+  files only; Perth, a zero-bit model, on TP and FP alone.
+- Selecting the `transmission` group also runs `PhoneSimAttack`'s ten
+  versions, which need the `phonesim` service.
+- `CrossModelAttack` draws its second model for each file from every model but
+  the one evaluated, so it needs all their services. It used `AudioSealModel`
+  for every file; to keep that, name it in
+  `different_model_name_cross_model`. Naming the evaluated model is an error
+  (`E048`).
+
 ### Added
+
+- GPU opt-in for `AudioSealModel`, `DescriptAudioCodecAttack` (DAC),
+  `NeuralVocoderAttack` (BigVGAN, in float64), `SpeechEnhancement1Attack` and
+  `SpeechEnhancement2Attack`, through the `docker-compose.gpu.yml` override
+  and `src/deepmarkpy/serving/device.py`. A service runs on the GPU only when
+  its container sets `DEEPMARK_DEVICE=cuda`; a requested GPU that is not
+  visible is an error, never a silent CPU run. These five were checked against
+  their CPU output before being listed. Without the override everything runs
+  on the CPU and the CPU output is unchanged.
+- `--executor pipelined`: overlaps dockerized attacks, detection and metrics
+  with the in-process work, which keeps the sequential order, so it gives the
+  same results as the default `--executor sequential`.
 
 - Optional ANNI peak and median noticeability metrics (`anni_peak`,
   `anni_med`), with configuration, statistics and report support.
@@ -26,13 +68,13 @@ on every attack, are not comparable with earlier runs.
   AWARE and Perth declare it; SilentCipher, TimbreWM and WavMark are measured
   as before. The basic and detailed reports give TP and FP in a table of
   their own after each accuracy table; the comparative report gives TP and
-  FP rate tables. `SameModelAttack`, `CollusionAttack` and `Collusion2Attack`
-  embed with the model itself, so they get no clean pass and their FP is not
-  measured (`--`, N/A in the comparative report). An attack after which no
-  file was detected has no accuracy: the basic report's summary counts and
-  averages only the attacks with one, names the others, lists them first
-  among the most damaging, and names them under the ranking chart and in the
-  robustness tiers.
+  FP rate tables. `SameModelAttack`, `CollusionAttack`, `Collusion2Attack` and
+  `ZeroBitCollusionAttack` embed with the model itself or splice with the clean
+  reference, so they get no clean pass and their FP is not measured (`--`, N/A
+  in the comparative report). An attack after which no file was detected has no
+  accuracy: the basic report's summary counts and averages only the attacks with
+  one, names the others, lists them first among the most damaging, and names
+  them under the ranking chart and in the robustness tiers.
 - The `NoAttack` attack: the audio unchanged, the no-attack baseline as a row
   of benchmark mode. It belongs to no group; reports label it `No attack`.
   The basic report's summary states it as a baseline line (accuracy, TP,
@@ -46,8 +88,28 @@ on every attack, are not comparable with earlier runs.
   `InvertedTimeStretchAttack`, `Mp3CompressionAttack`, `ResamplingPolyAttack`
   and `TimeStretchAttack`. `--init` now takes a preset, and
   `src/deepmarkpy/config_templates/` is renamed `src/deepmarkpy/presets/`.
+- `PhoneSimAttack`, in the `transmission` group: one phone call through
+  [phonesim](https://github.com/deepmark/phonesim) 0.3.0, which runs the real
+  telephony codecs (G.711, G.722, G.726, AMR-NB, AMR-WB, Opus) with frame
+  erasures, playout timing, level control and clock drift. It has one version
+  per phonesim profile, ten in all, so named without a version it runs every
+  profile. `profile_params_phonesim` passes a profile's own parameters, and
+  `seed_phonesim` with the audio decides the call. Its service (`phonesim`,
+  `PHONESIM_PORT`, default 10024) builds the AMR-capable ffmpeg with
+  phonesim's script and is deterministic. Selecting the `transmission` group
+  now runs these ten versions too and needs that service.
+- A `test` extra with pytest and PyYAML, which the tests import:
+  `pip install -e .[all,test]` (#65).
 
 ### Changed
+
+- `CrossModelAttack`'s `different_model_name_cross_model` defaults to `random`
+  (was `AudioSealModel`): the second model is drawn for each file, with the
+  run's seed, from every discovered model except the one evaluated, and each
+  result row names it under `cross_model`. The services of the models it may
+  draw are checked before the run. A zero-bit second model leaves
+  `accuracy_cross_model` empty; its 0 or 1 was averaged with the other models'
+  percentages (#72).
 
 - `ResamplingPolyAttack` resamples to `target_sr_resampling_poly` (default
   8000 Hz) and back to the audio's own rate, in place of decimating by the
@@ -72,6 +134,18 @@ on every attack, are not comparable with earlier runs.
   was the other way round.
 - A zero-bit model has no accuracy, BER or EMR: TP and FP are its whole
   measurement.
+- The basic report's attack-strength chart slants version names that are
+  too long to sit side by side, such as `PhoneSimAttack`'s.
+- Dependabot no longer proposes version updates for `speech_tokenization`'s
+  pins, a frozen set that xcodec2 0.1.3 needs (#52), nor for the Python base
+  image's minor version or torch, torchaudio and torchvision, which move by
+  hand in every file at once. Security updates are unaffected.
+- The root `requirements.txt` drops 26 pins nothing it installs uses (the
+  FastAPI and transformers stack of an old freeze) and moves `urllib3` to
+  2.8.0 (#55).
+- Pull requests target `dev`. `main` takes only the release pull request
+  from `dev`, which the `release-source` check enforces, and Dependabot's
+  version updates go to `dev` (#68, #70).
 
 ### Fixed
 
@@ -83,6 +157,40 @@ on every attack, are not comparable with earlier runs.
   `attack_parameters` (`E018`) and `run_metadata.json` recorded the wrong
   ones. The attacks themselves ran at their own defaults. Discovery now
   registers only the classes a module defines.
+- The Docker images build again. Dependabot had moved the base image, Opus and
+  NetworkTransmission to `python:3.14`, which torch 2.7.1 has no wheels for,
+  and pinned torch 2.14.1 beside torchaudio 2.7.1. The base is back on
+  `python:3.11` and torch 2.7.1, Opus and NetworkTransmission on
+  `python:3.10`. The base image also builds on ARM (Apple Silicon): it asked
+  for `torchaudio==2.7.1+cpu`, which the PyTorch index has for x86_64 only
+  (#72).
+- `CrossModelAttack` with the evaluated model as its second model, as the
+  `default` preset had it for AudioSeal, watermarked the clean file with that
+  model and counted its detection as a false positive (#72).
+- An attack after which no file was detected took `CrossModelAttack`'s second
+  model's score as its accuracy in the basic report's mean, ranking and
+  findings (#72).
+- The basic report's scored-file count could be too low, even negative, for a
+  model that decides presence: `detection_failures` counted undetected files,
+  which accuracy already leaves out. It now covers the detected files, so its
+  value in `benchmark_stats.json` drops for AudioSeal and AWARE;
+  `detection_valid` in `benchmark_results.json` still marks every file (#72).
+- `--executor pipelined` raised an error while other calls were still running,
+  so they could overlap the next model's run. It now waits for them (#72).
+- `speech_tokenization` installs and runs again, on xcodec2 0.1.3's own
+  stack (torch and torchaudio 2.4.1, transformers 4.44.2) with security fixes
+  on top; its output is identical to v2.0.0 (#48).
+- Decoded audio arrays are writable: `WaveletAttack` aborted on read-only
+  model output.
+- `ReplayAttack` convolves its room response by FFT, about 120 times faster;
+  its output moves by at most 1.1e-15.
+- XCodec2 loads its weights at a pinned revision and checks them on load.
+- A failing attack is named in the log, with the file it failed on.
+- The `neural_vocoder` image sets `APP_PORT` and `HOST` in its final stage,
+  so it builds under Podman/buildah.
+- `STFTQuantizationAttack` returns audio of the input's length. It returned
+  a whole number of hops, 16384 samples for 16000, so its SNR was missing on
+  nearly every file (#49).
 
 ### Removed
 

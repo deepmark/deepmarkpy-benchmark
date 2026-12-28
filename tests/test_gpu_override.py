@@ -62,6 +62,12 @@ def test_the_base_selects_its_torch_build_by_argument():
     assert "torch==2.7.1+${TORCH_VARIANT}" in dockerfile and "whl/${TORCH_VARIANT}" in dockerfile
 
 
+def test_the_base_asks_for_a_torchaudio_that_exists_on_arm():
+    """The CPU index has 2.7.1+cpu for x86_64 only; its aarch64 wheel is plain 2.7.1."""
+    dockerfile = (REPO / "Dockerfile.base").read_text()
+    assert re.search(r"^\s+torchaudio==2\.7\.1 \\$", dockerfile, flags=re.MULTILINE)
+
+
 def test_bigvgan_runs_in_float64(override):
     assert "DEEPMARK_PRECISION=float64" in override["neural_vocoder"]["environment"]
 

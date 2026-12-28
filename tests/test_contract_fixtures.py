@@ -16,10 +16,10 @@ import pytest
 
 CONTRACTS_DIR = os.path.join(os.path.dirname(__file__), "fixtures", "contracts")
 
-# The 14 compose services (docker-compose.yml service names).
+# The compose services with a contract (docker-compose.yml service names).
 ALL_SERVICES = frozenset({
     "audioseal", "aware", "perth", "silentcipher", "timbrewm", "wavmark",
-    "vae", "diffusion", "neural_vocoder", "opus_codec",
+    "vae", "diffusion", "neural_vocoder", "opus_codec", "phonesim",
     "encodec", "descript_audio_codec",
     "network_transmission", "speech_enhancement1", "speech_enhancement2",
     "speech_tokenization",
@@ -35,6 +35,7 @@ EXPECTED_CLASSIFICATION = {
     "wavmark": "deterministic",
     "neural_vocoder": "deterministic",
     "opus_codec": "deterministic",
+    "phonesim": "deterministic",
     "speech_tokenization": "deterministic",
     "speech_enhancement1": "deterministic",
     "encodec": "deterministic",

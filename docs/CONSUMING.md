@@ -5,7 +5,7 @@ plugin's engine class in its own serving layer and images. It never imports this
 repo's `app.py` and never depends on the HTTP layer.
 
 ```bash
-pip install "deepmarkpy @ git+https://github.com/deepmark/deepmarkpy-benchmark@v3.1.0"
+pip install "deepmarkpy @ git+https://github.com/deepmark/deepmarkpy-benchmark@v4.0.0"
 ```
 
 ```python
@@ -76,6 +76,7 @@ each image resolved is authoritative in its constraints file.
 | `opus_codec` | `OpusCodecEngine` | none | none | apt: `opus-tools`, `libopus0`, `libsndfile1`; pure subprocess round-trip, works on `python:3.10-slim` |
 | `encodec` | `EncodecEngine` | 2.7.1+cpu | `encodec_24khz` downloaded at startup | `encodec==0.1.1` |
 | `descript_audio_codec` | `DescriptAudioCodecEngine` | 2.7.1+cpu | DAC `44khz` model downloaded at startup | `descript-audio-codec==1.0.0`; pulls `matplotlib` and friends transitively |
+| `phonesim` | `PhoneSimEngine` | 2.7.1+cpu | none | `phonesim==0.3.0`; apt: `libopus0`; an AMR-capable `ffmpeg` on `PATH`, which the Dockerfile builds with phonesim's `tools/build_ffmpeg.sh` (without it only the profiles that need no AMR run); works on `python:3.11-slim-trixie` |
 
 All weight downloads are pinned to a specific upstream revision (recorded
 2026-07-31), so a rebuild cannot silently pick up a different checkpoint.

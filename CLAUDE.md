@@ -4,7 +4,7 @@
 
 Open-source benchmarking framework for evaluating audio watermarking robustness. Evaluates watermarking models against 40+ attacks (signal processing, AI-based, transmission). Published in IEEE Access, vol. 14, 2026, pp. 62031-62044 (DOI 10.1109/ACCESS.2026.3685903).
 
-**Behavior:** v1.x preserved pre-package behavior bit-for-bit. **v2.0.0 is the deferred-fix release** and deliberately changes attack outputs — four attacks were corrected (equalizer, bandstop, PCM/MP3 rounding) and four more became available once `pywt`/`pyrubberband` were declared. Results are not comparable across the v1/v2 boundary.
+**Behavior:** v1.x preserved pre-package behavior bit-for-bit. **v2.0.0 is the deferred-fix release** and deliberately changes attack outputs — four attacks were corrected (equalizer, bandstop, PCM/MP3 rounding) and four more became available once `pywt`/`pyrubberband` were declared. Results are not comparable across the v1/v2 boundary. **v4.0.0** changes nine attack defaults and scores a model that decides presence on that decision, so results for those attacks, and for AudioSeal, AWARE and Perth on every attack, are not comparable across the v3/v4 boundary either.
 
 Since v2.0.0 the same discipline applies: discovery sets are locked by `tests/test_discovery_lock.py`, and native-attack goldens plus HTTP-contract fixtures (`tests/fixtures/`) gate any change to plugin behavior. Do not change a golden without deciding to. A handful of quirks remain deliberately frozen — SilentCipher's sampling-rate and eval-mode issues both move published numbers and are catalogued internally for a later release.
 
@@ -37,7 +37,7 @@ Since v2.0.0 the same discipline applies: discovery sets are locked by `tests/te
 python -m pytest tests/ -v
 ```
 
-Tests are in `tests/` and use `conftest.py` for shared fixtures (sample audio, watermarks, result dicts). Tests import the installed `deepmarkpy` package (`pip install -e .`).
+Tests are in `tests/` and use `conftest.py` for shared fixtures (sample audio, watermarks, result dicts). Tests import the installed `deepmarkpy` package (`pip install -e .[all,test]`).
 
 The test count moves whenever tests are added; `pytest tests/ --collect-only -q | tail -1` is authoritative. No Docker required for tests: `test_cli_end_to_end.py` drives `main()` against a throwaway in-process model plugin, so the CLI wiring is covered without any container. Most report tests assert on the `.tex` and stub out `compile_latex` with the `no_pdflatex` fixture; `test_report_generator.py`'s full-report tests run pdflatex where it is installed. Chart drawing is *not* stubbed — `test_report_figures.py` writes real PNGs and checks that every `\includegraphics` in a report points at a file that exists. `pywt` and `pyrubberband` are declared dependencies, so the full attack set loads and `test_attack_groups.py` is expected to pass. Golden replay tests (`test_native_goldens.py`) require byte-identical output where the machine and package versions match `tests/fixtures/goldens/manifest.json` (Darwin arm64; numpy 2.2.6, scipy 1.16.0, librosa 0.11.0, soundfile 0.13.1, audiocomplib 0.2.0), and agreement within `CROSS_ENV_RTOL` (1e-6 relative) anywhere else; they skip only when ffmpeg is missing (`Mp3CompressionAttack`) or an attack is not discovered.
 
@@ -54,7 +54,7 @@ deepmark-benchmark --config my_config.json --validate-only
 deepmark-benchmark --config my_config.json --wav_files_dir /path/to/wavs
 ```
 
-The template's empty attack selection runs every discovered attack, which needs every service (`docker-compose up -d`) and the AIR and music datasets. Only the selected models' services are probed before a run; a stopped attack service fails the run when that attack is reached.
+The template's empty attack selection runs every discovered attack, which needs every service (`docker-compose up -d`) and the AIR and music datasets. Only the selected models' services, and those of the models `CrossModelAttack` may draw, are probed before a run; a stopped attack service fails the run when that attack is reached.
 
 One config file (`"mode": "benchmark"`, the only mode) holds every measurement setting; apart from the 2.x flags, CLI flags are operational. Without `--config`, `_configs_from_flags` assembles the 2.x flags into a mapping validated by `load_config_data`; with it, the `_LEGACY_FLAGS` are ignored with a warning and a per-parameter flag is an error.
 
@@ -64,13 +64,22 @@ One config file (`"mode": "benchmark"`, the only mode) holds every measurement s
 
 - **Files:** E001 missing or unreadable, E002 not JSON or not UTF-8, E003 top level not an object, E004 no `mode`, E005 unknown mode (for the removed `no_attacks` and `detection_reliability` it names what replaced them), E006 two files in one invocation declare the same mode
 - **Keys and types:** E007 unknown key (at the top level, in `general`, `attacks`, `metrics`, `efficiency`, `duration_groups` or `comparison`, or in a metric entry), E008 a top-level key another mode uses, E009 wrong type
-- **Models:** E010 none listed, E011 unknown model (also as `different_model_name_cross_model`), E047 a model declaring `returns_is_watermarked` without implementing `is_watermarked()`, or a zero-bit model not declaring it
+- **Models:** E010 none listed, E011 unknown model (also as `different_model_name_cross_model`), E048 `different_model_name_cross_model` naming a model the run evaluates, E047 a model declaring `returns_is_watermarked` without implementing `is_watermarked()`, or a zero-bit model not declaring it
 - **Attacks:** E013 unknown group, E014 unknown attack or a group with an undiscovered member, E015 unknown version, E016 listed twice (or a bare name and `:default` both in `attack_parameters`), E017 unknown attack in `attack_parameters`, E018 unknown parameter, E019 parameter type unlike the plugin default, E045 empty or unsupported `bitrate_codec2`
 - **Metrics and statistics:** E021 unknown statistic, E022 empty statistics list, E023 statistic listed twice, E024 unknown metric (also under `efficiency.metrics`), E026 `accuracy` disabled, E027 unknown `per_group` key, E029 statistics on `emr` or `container_footprint`, E043 an efficiency metric under `metrics`, E046 an accuracy statistics list holding only `std`
 - **Crop, duration groups, comparison, seed:** E030 crop not a number, E031 crop outside (0, 100), E032 boundary not a positive number, E033 boundaries not ascending, E034 duplicate boundary, E035 primary statistic `std` or not a statistic, E036 primary statistic never computed for accuracy, E037 seed not an integer from 0 to 4294967295
 - **Warnings:** W001 a `per_group` section no selected attack reaches, W002 signal-metric enable flags ignored because `calculate_quality_metrics` is off, W003 only some NISQA dimensions on, W004 `calculate_quality_metrics` on with no `metrics` block, W005 `include_overall` without boundaries, W006 NISQA metrics on but the service unavailable, W007 ViSQOL on but `visqol` not installed, W008 ANNI on but its optional package unavailable, W010 a new version given only some parameters (skipped), W011 parameters for an attack or version the run does not select, W012 `metrics` without `defaults`, W013 `efficiency` off with metrics listed, W015 a ranked group's accuracy statistics leave out the primary, W016 accuracy, BER or EMR under an `audio_editing` subsection
 
 ## Development Conventions
+
+- **Pull requests target `dev`**, where a feature is squashed. `main` holds
+  releases: it moves only by a release pull request from `dev`, merged with a
+  merge commit, and release tags go on `main`; the `release-source` check
+  fails any other pull request into `main`. Dependabot's security updates
+  are the exception, since GitHub opens them against the default branch.
+  After one is merged, bring `main` into `dev` with a pull request merged as
+  a merge commit, never squashed: a squash would make the next release
+  conflict
 
 - **CPU by default; a GPU only by verified variant** — a service runs on the
   CPU unless its container sets `DEEPMARK_DEVICE=cuda`, which
@@ -101,7 +110,7 @@ One config file (`"mode": "benchmark"`, the only mode) holds every measurement s
 - An attack renders under its group in the basic report and under its `audio_editing` subgroup in the detailed report. `MetricResolver.metrics_for_attack` computes the **union** of the two, so neither section ends up with a hole — meaning a subgroup exclusion narrows the tables but does not always save compute
 - `.env` is untracked; `.env.example` is the template and a fresh clone needs `cp .env.example .env`. `run.py` loads it into the environment before plugins are constructed, so a port set there reaches the host clients as well as Compose; real environment variables still win. `HOST` is uvicorn's bind address *inside* each container and must stay `0.0.0.0` — the loopback restriction is the publish side in `docker-compose.yml`
 - Accuracy values are percentages (0-100), NOT decimals (0-1). All thresholds and comparisons must use percentage scale
-- `CrossModelAttack.apply()` returns a tuple `(audio, watermark)`, not just audio — handled specially in benchmark.py
+- `CrossModelAttack.apply()` returns a tuple `(audio, watermark)`, not just audio — handled specially in benchmark.py. Its second model is drawn per file from the host RNG (`different_model_name_cross_model: "random"`), never the evaluated one (`cross_model_candidates`), and is the same for the file's watermarked and clean halves
 - Perth is a zero-bit model (detect returns a scalar, not a bit array): it is measured by TP and FP alone, with no accuracy, BER or EMR
 - The no-attack baseline is the `NoAttack` attack (identity, no group), run in benchmark mode like any other; there are no `no_attacks` or `detection_reliability` modes (benchmark mode counts TP/FP; FN = 100 % − TP)
 - AudioSeal and AWARE return `(watermark, confidence)` from detect; others return just the watermark

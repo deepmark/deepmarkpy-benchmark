@@ -232,6 +232,26 @@ class TestStrengthLadder:
         )
         assert labels == ["Configured attack version"]
 
+    def test_names_too_long_to_sit_side_by_side_are_slanted(self, tmp_path, monkeypatch):
+        """Ten phonesim profile names overlap when level; three short ones fit."""
+        rotations = []
+        save = report_charts._save
+
+        def read_back(fig, path):
+            rotations.append({label.get_rotation() for label in fig.axes[0].get_xticklabels()})
+            return save(fig, path)
+
+        monkeypatch.setattr(report_charts, "_save", read_back)
+        profiles = ["default", "pstn_g726", "pstn_narrowband", "stress_multi_transcode",
+                    "trunk_g711_narrowband", "trunk_to_cellular_narrowband", "voip_g722_wideband",
+                    "voip_opus_fullband", "voip_opus_wideband", "voip_to_cellular_wideband"]
+        for versions in (profiles, ["default", "mild", "aggressive"]):
+            assert report_charts.attack_strength_curves(
+                {"PhoneSim": [(version, 90.0) for version in versions]},
+                str(tmp_path / "strength.png"), chance_floor=50.0,
+            )
+        assert rotations == [{35.0}, {0.0}]
+
     def test_a_shorter_ladder_first_keeps_the_longer_one_in_order(
         self, tmp_path, monkeypatch,
     ):
