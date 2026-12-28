@@ -44,6 +44,7 @@ from deepmarkpy.utils.latex_helpers import (
     stat_header,
 )
 from deepmarkpy.utils.metric_resolver import (
+    ALL_STATISTICS,
     EFFICIENCY_METRICS,
     PER_FILE_EFFICIENCY_METRICS,
     MetricResolver,
@@ -150,9 +151,11 @@ class BenchmarkReportGenerator:
             found = value.get(candidate)
             if found is not None:
                 return float(found)
-        for name, found in value.items():
-            if (name.startswith("accuracy_") and name != "accuracy_n"
-                    and found is not None):
+        # By statistic name: accuracy_n is a count, and accuracy_cross_model_*
+        # is CrossModelAttack's second model's score.
+        for statistic in ALL_STATISTICS:
+            found = value.get(f"accuracy_{statistic}")
+            if found is not None and statistic != "std":
                 return float(found)
         if value.get("tp_n") is not None:
             return None

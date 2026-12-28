@@ -38,6 +38,10 @@ _BENCHMARK_INTERNAL_KEYS = frozenset({
     "orig_audio", "original_audio_collusion",
 })
 
+# CrossModelAttack's different_model_name_cross_model when the second model is
+# drawn for each file from every model but the one evaluated.
+RANDOM_CROSS_MODEL = "random"
+
 # Marks a result row that has no second model's score: any value, None
 # included, is a score CrossModelAttack recorded.
 _NO_CROSS_MODEL = object()
@@ -124,14 +128,15 @@ def read_detection(model_instance, audio, sampling_rate, returns_confidence,
     return message, confidence, detected
 
 
-def resolve_cross_model_name(entry_kwargs, attacks_registry, models):
-    """The second model ``CrossModelAttack`` re-embeds with.
+def cross_model_candidates(entry_kwargs, attacks_registry, models, evaluated):
+    """The models ``CrossModelAttack`` may re-embed with when ``evaluated`` is measured.
 
-    The attack reads this from its kwargs and, unlike every other plugin,
-    has no fallback to its own config.json, so both run loops resolve it
-    here -- the entry's own kwargs first, the plugin's config.json default
-    second -- and hand it over. Raises before any audio is touched when the
-    name is not a discovered model.
+    ``different_model_name_cross_model`` comes from the entry's own kwargs,
+    else the plugin's config.json: ``RANDOM_CROSS_MODEL`` gives every
+    discovered model but ``evaluated``, a name gives that model alone. Never
+    ``evaluated`` itself: embedding with it again is ``SameModelAttack``, and a
+    clean file put through that carries the watermark being looked for. Raises
+    before any audio is touched when no model qualifies.
     """
     name = entry_kwargs.get(
         "different_model_name_cross_model",
@@ -139,15 +144,18 @@ def resolve_cross_model_name(entry_kwargs, attacks_registry, models):
             "different_model_name_cross_model"
         ),
     )
-    if name not in models:
-        raise ValueError(
-            f"CrossModelAttack needs a second model, but "
-            f"'{name}' is not among the "
-            f"discovered models: {sorted(models)}. Set "
-            f"attack_parameters.CrossModelAttack."
-            f"different_model_name_cross_model in the config."
-        )
-    return name
+    others = sorted(model for model in models if model != evaluated)
+    if name == RANDOM_CROSS_MODEL and others:
+        return others
+    if name in others:
+        return [name]
+    raise ValueError(
+        f"CrossModelAttack needs a second model other than '{evaluated}', "
+        f"which is being evaluated, but '{name}' gives none. Set "
+        f"attack_parameters.CrossModelAttack."
+        f"different_model_name_cross_model in the config to "
+        f"'{RANDOM_CROSS_MODEL}' or one of: {', '.join(others) or '(none)'}."
+    )
 
 
 def require_attacks_available(attack_types, attacks_registry, plugin_failures=None):
@@ -527,12 +535,12 @@ class Benchmark:
             parameters=attack_parameters,
             extra_versions=extra_attack_versions,
         )
-        # Before any audio, so an unknown second model stops the run before
-        # the first file is embedded.
+        # Before any audio, so a second model that cannot be used stops the run
+        # before the first file is embedded.
         for class_name, _display, overrides, _version in expanded_attacks:
             if class_name == "CrossModelAttack":
-                resolve_cross_model_name(
-                    {**kwargs, **overrides}, self.attacks, self.models,
+                cross_model_candidates(
+                    {**kwargs, **overrides}, self.attacks, self.models, wm_model,
                 )
 
         results = {}
@@ -573,6 +581,7 @@ class Benchmark:
         attack_kwargs = {
             **filtered_kwargs,
             "model": model_instance,
+            "evaluated_model": wm_model,
             "watermark_data": watermark_data,
             "sampling_rate": sampling_rate,
             "models": self.models,
@@ -645,8 +654,6 @@ class Benchmark:
                         sampling_rate, resolver, base_filename, save_audio,
                         output_dir, verbose,
                     )
-                    if cross_model is not None:
-                        different_model_name, different_model_instance = cross_model
 
                     with efficiency.measure(attack_timings, "detect_latency",
                                             resolver.is_enabled(None, "detect_latency"),
@@ -658,7 +665,9 @@ class Benchmark:
                         )
 
                     different_accuracy = _NO_CROSS_MODEL
-                    if attack_class_name == "CrossModelAttack":
+                    different_model_name = None
+                    if cross_model is not None:
+                        different_model_name, different_model_instance = cross_model
                         different_detected_message = different_model_instance.detect(attacked_audio, sampling_rate)
                         different_accuracy = self._cross_model_accuracy(
                             different_model_name, different_watermark,
@@ -674,6 +683,7 @@ class Benchmark:
                             entry, attack_kwargs, watermarked_audio, audio,
                             sampling_rate, resolver, base_filename, save_audio,
                             output_dir, verbose, clean=True,
+                            cross_model=cross_model,
                         )[0]
                         detected_clean = read_detection(
                             model_instance, attacked_clean, sampling_rate,
@@ -690,6 +700,7 @@ class Benchmark:
                         attacked_audio_quality_wm, attack_timings,
                         file_timings, different_accuracy,
                         detected=detected, detected_clean=detected_clean,
+                        cross_model=different_model_name,
                     )
                 except Exception:
                     # Name the attack and file; keep the exception's type, which
@@ -782,7 +793,7 @@ class Benchmark:
 
     def _apply_entry(self, entry, attack_kwargs, watermarked_audio, audio,
                      sampling_rate, resolver, base_filename, save_audio,
-                     output_dir, verbose, clean=False):
+                     output_dir, verbose, clean=False, cross_model=None):
         """Apply one expanded attack entry to one file's watermarked audio.
 
         Returns ``(attacked_audio, extra, attack_timings, cross_model)``:
@@ -793,6 +804,8 @@ class Benchmark:
         With ``clean``, the attack is applied to the clean ``audio`` instead,
         for the false-positive check: it is not timed, so attack latency
         stays the watermarked audio's, and saved audio is suffixed ``_clean``.
+        ``cross_model`` is then the watermarked half's, so both halves of a
+        file are attacked with the same second model.
         """
         attack_class_name, attack_display_name, attack_overrides, attack_version = entry
         if verbose:
@@ -807,18 +820,21 @@ class Benchmark:
         # Merge bitrate overrides into kwargs for this attack
         current_attack_kwargs = {**attack_kwargs, **attack_overrides}
 
-        cross_model = None
         if attack_class_name == "CrossModelAttack":
-            # Read the entry's own kwargs, not the run-level ones:
-            # per-attack parameters travel with each expanded entry.
-            different_model_name = resolve_cross_model_name(
-                current_attack_kwargs, self.attacks, self.models,
-            )
-            logger.info(f"Different model is chosen and it's {different_model_name}")
-            different_model_cls = self.models[different_model_name]["class"]
-            cross_model = (different_model_name, different_model_cls())
-            current_attack_kwargs[
-                "different_model_name_cross_model"] = different_model_name
+            if cross_model is None:
+                # Read the entry's own kwargs, not the run-level ones:
+                # per-attack parameters travel with each expanded entry.
+                candidates = cross_model_candidates(
+                    current_attack_kwargs, self.attacks, self.models,
+                    current_attack_kwargs["evaluated_model"],
+                )
+                # A named model draws nothing, so it leaves the host RNG as it was.
+                drawn = (candidates[0] if len(candidates) == 1
+                         else candidates[np.random.randint(len(candidates))])
+                logger.info(f"Different model is chosen and it's {drawn}")
+                cross_model = (drawn, self.models[drawn]["class"]())
+            different_model_name = cross_model[0]
+            current_attack_kwargs["different_model_name_cross_model"] = different_model_name
 
         attack_timings = {}
         with efficiency.measure(attack_timings, "attack_latency",
@@ -858,12 +874,14 @@ class Benchmark:
         return attacked_audio, extra, attack_timings, cross_model
 
     def _cross_model_accuracy(self, model_name, watermark, detected):
-        """CrossModelAttack's second score: ``model_name``'s detection of the watermark it embedded."""
+        """CrossModelAttack's second score: ``model_name``'s accuracy on the watermark it embedded.
+
+        None for a zero-bit model, which carries no message to compare: its
+        0/1 decision would be averaged with other models' percentages.
+        """
         config = self.models.get(model_name, {}).get("config") or {}
         if config.get("is_zero_bit", False):
-            if isinstance(detected, np.ndarray):
-                return detected.tolist()
-            return detected
+            return None
         if config.get("returns_confidence", False):
             detected, _ = detected
         return self.compare_watermarks(watermark, detected)
@@ -872,7 +890,7 @@ class Benchmark:
                       attacked_audio, detected_message, confidence, quality,
                       attack_timings, file_timings,
                       cross_model_accuracy=_NO_CROSS_MODEL, *,
-                      detected=None, detected_clean=None):
+                      detected=None, detected_clean=None, cross_model=None):
         """One file's result row for one attack.
 
         ``cross_model_accuracy`` is ``_NO_CROSS_MODEL`` for every attack but
@@ -880,6 +898,7 @@ class Benchmark:
         ``is_watermarked()`` on the attacked watermarked and attacked clean
         audio, None for a model that does not declare it. A zero-bit model
         carries no message, so its row has no accuracy: only those two.
+        ``cross_model`` names the second model CrossModelAttack embedded with.
         """
         entry = {}
         if not is_zero_bit:
@@ -909,6 +928,8 @@ class Benchmark:
 
         if cross_model_accuracy is not _NO_CROSS_MODEL:
             entry["accuracy_cross_model"] = cross_model_accuracy
+        if cross_model is not None:
+            entry["cross_model"] = cross_model
         if detected is not None:
             entry["detected"] = detected
         if detected_clean is not None:
@@ -934,9 +955,9 @@ class Benchmark:
             report reads exactly the columns its config asked for. Rows
             carrying ``detected`` (a model declaring
             ``returns_is_watermarked``) add ``tp_count``/``tp_n`` and, from
-            ``detected_clean``, ``fp_count``/``fp_n``; their accuracy and BER
-            cover the detected files only, and EMR counts the files detected
-            with every bit right, over all files.
+            ``detected_clean``, ``fp_count``/``fp_n``; their accuracy, BER
+            and ``detection_failures`` cover the detected files only, and EMR
+            counts the files detected with every bit right, over all files.
         """
         resolver = resolver or MetricResolver.from_attack_groups(
             calculate_quality_metrics=False,
@@ -977,11 +998,13 @@ class Benchmark:
                         attack_accuracies[attack_name][key].append(bool(file_metrics[key]))
 
                 # A model that decides presence itself is scored on the files
-                # it detected: an undetected file's message is not a reading.
-                if "accuracy" in file_metrics and file_metrics.get("detected", True):
+                # it detected: an undetected file's message is not a reading,
+                # so an unusable one is no failure among the scored files.
+                scored = file_metrics.get("detected", True)
+                if "accuracy" in file_metrics and scored:
                     attack_accuracies[attack_name]["accuracy"].append(file_metrics["accuracy"])
 
-                if "detection_valid" in file_metrics:
+                if "detection_valid" in file_metrics and scored:
                     attack_accuracies[attack_name]["detection_valid"].append(
                         bool(file_metrics["detection_valid"])
                     )
@@ -1056,8 +1079,8 @@ class Benchmark:
                     len(validity) - sum(validity)
                 )
 
-            if acc["accuracy_cross_model"]:
-                cross = [a for a in acc["accuracy_cross_model"] if a is not None]
+            cross = [a for a in acc["accuracy_cross_model"] if a is not None]
+            if cross:
                 computed[attack_name]["accuracy_cross_model_mean"] = float(np.mean(cross))
                 computed[attack_name]["accuracy_cross_model_n"] = len(cross)
 

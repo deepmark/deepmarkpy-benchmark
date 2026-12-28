@@ -187,6 +187,71 @@ class TestAModelThatDecidesPresence:
             assert "tp_n" in stats[attack] and "fp_n" not in stats[attack]
 
 
+class TestCrossModelAttack:
+    """The second model is drawn for each file, and is never the one evaluated."""
+
+    MODELS = ("DecidingModel", "UndecidedModel", "ZeroBitDecidingModel")
+
+    @pytest.fixture(autouse=True)
+    def _stand_ins_only(self, benchmark, monkeypatch):
+        monkeypatch.setattr(benchmark, "models",
+                            {name: benchmark.models[name] for name in self.MODELS})
+
+    @staticmethod
+    def _attack(benchmark, filepaths, executor="sequential", seed=0, **kwargs):
+        np.random.seed(seed)
+        return benchmark.run(
+            filepaths=filepaths, wm_model="DecidingModel",
+            attack_types=["CrossModelAttack"], executor=executor,
+            metric_resolver=MetricResolver.from_attack_groups(calculate_quality_metrics=False),
+            **kwargs,
+        )
+
+    @staticmethod
+    def _rows(results):
+        return [r["attacks"]["CrossModelAttack"] for r in results.values()]
+
+    @pytest.mark.parametrize("executor", ["sequential", "pipelined"])
+    def test_both_halves_of_a_file_get_the_same_drawn_model(
+            self, benchmark, filepaths, monkeypatch, executor):
+        attack = benchmark.attacks["CrossModelAttack"]["class"]
+        apply, used = attack.apply, []
+
+        def recording(self, audio, **kwargs):
+            used.append(kwargs["different_model_name_cross_model"])
+            return apply(self, audio, **kwargs)
+
+        monkeypatch.setattr(attack, "apply", recording)
+        rows = self._rows(self._attack(benchmark, filepaths, executor))
+        assert all("detected_clean" in row for row in rows)
+        assert used == [row["cross_model"] for row in rows for _half in range(2)]
+
+    def test_every_other_model_is_drawn_and_the_evaluated_one_never(self, benchmark, filepaths):
+        drawn = {row["cross_model"] for seed in range(6)
+                 for row in self._rows(self._attack(benchmark, filepaths, seed=seed))}
+        assert drawn == {"UndecidedModel", "ZeroBitDecidingModel"}
+
+    def test_a_named_model_is_used_for_every_file(self, benchmark, filepaths):
+        results = self._attack(benchmark, filepaths,
+                               different_model_name_cross_model="UndecidedModel")
+        assert {row["cross_model"] for row in self._rows(results)} == {"UndecidedModel"}
+        stats = benchmark.compute_mean_accuracy(results)["CrossModelAttack"]
+        assert stats["accuracy_cross_model_n"] == N_FILES
+
+    def test_naming_the_evaluated_model_is_refused(self, benchmark, filepaths):
+        with pytest.raises(ValueError, match="other than 'DecidingModel'"):
+            self._attack(benchmark, filepaths,
+                         different_model_name_cross_model="DecidingModel")
+
+    def test_a_zero_bit_second_model_has_no_accuracy_to_average(self, benchmark, filepaths):
+        """Its 0/1 decision is not a percentage."""
+        results = self._attack(benchmark, filepaths,
+                               different_model_name_cross_model="ZeroBitDecidingModel")
+        assert [row["accuracy_cross_model"] for row in self._rows(results)] == [None] * N_FILES
+        stats = benchmark.compute_mean_accuracy(results)["CrossModelAttack"]
+        assert "accuracy_cross_model_mean" not in stats
+
+
 class TestAZeroBitModel:
     def test_has_no_accuracy_ber_or_emr(self, benchmark, filepaths):
         results, stats = _run(benchmark, filepaths, "ZeroBitDecidingModel")
@@ -266,6 +331,16 @@ class TestComputeMeanAccuracyFromRows:
         assert (stats["tp_count"], stats["tp_n"]) == (2, 3)
         assert (stats["fp_count"], stats["fp_n"]) == (1, 3)
 
+    def test_detection_failures_count_the_files_accuracy_covers(self):
+        """An undetected file's empty message is a missed detection, counted by TP."""
+        stats = Benchmark.__new__(Benchmark).compute_mean_accuracy(self._results([
+            {"accuracy": 100.0, "detected": True, "detection_valid": True},
+            {"accuracy": 50.0, "detected": True, "detection_valid": False},
+            {"accuracy": 50.0, "detected": False, "detection_valid": False},
+        ]))["A"]
+        assert (stats["accuracy_n"], stats["detection_failures"]) == (2, 1)
+        assert (stats["tp_count"], stats["tp_n"]) == (2, 3)
+
 
 class TestReports:
     """The same reports, with TP and FP added; zero-bit tables are TP and FP alone."""
@@ -326,6 +401,35 @@ class TestReports:
         assert "Most damaging:} VAE (no file detected), Echo (80.0\\%)" in summary
         assert "No file detected:} 1 attack" in summary
         assert "Not drawn, as no file was detected: VAE." in summary
+
+    @pytest.mark.parametrize("detected_but_empty, superscript", [(False, None), (True, "(1)")])
+    def test_the_scored_file_count_leaves_undetected_files_out_once(
+            self, tmp_path, no_pdflatex, detected_but_empty, superscript):
+        """One file read, two undetected with an empty message: it printed (-1)."""
+        rows = [{"accuracy": 100.0, "detected": True, "detection_valid": True}]
+        rows += [{"accuracy": 50.0, "detected": False, "detection_valid": False}] * 2
+        if detected_but_empty:
+            rows.append({"accuracy": 50.0, "detected": True, "detection_valid": False})
+        tex = self._report_from(tmp_path, {
+            f"f{i}.wav": {"attacks": {"GaussianNoiseAttack": row}} for i, row in enumerate(rows)})
+        table = tex.split("tab:benchmark_accuracy_", 1)[1].split("\\end{longtable}", 1)[0]
+        if superscript:
+            assert f"\\textsuperscript{{{superscript}}}" in table
+        else:
+            assert "\\textsuperscript" not in table
+            assert "random-guess floor" not in tex
+
+    def test_the_second_models_score_is_not_the_headline(self, tmp_path, no_pdflatex):
+        """No file detected after CrossModelAttack: its row has only the other model's score."""
+        tex = self._report_from(tmp_path, {f"f{i}.wav": {"attacks": {
+            "GaussianNoiseAttack": {"accuracy": 90.0, "detected": True, "detected_clean": False},
+            "EchoAttack": {"accuracy": 80.0, "detected": True, "detected_clean": False},
+            "CrossModelAttack": {"accuracy": 50.0, "detected": False, "detected_clean": False,
+                                 "accuracy_cross_model": 100.0, "cross_model": "OtherModel"},
+        }} for i in range(2)})
+        summary = tex.split("\\section{Summary}", 1)[1].split("\\section{", 1)[0]
+        assert "across the 2 attacks with a detected file:} 85.00\\%" in summary
+        assert "Most damaging:} CrossModel (no file detected)" in summary
 
     def test_no_attack_is_the_baseline_not_an_attack(self, tmp_path, no_pdflatex):
         tex = self._report_from(tmp_path, {f"f{i}.wav": {"attacks": {

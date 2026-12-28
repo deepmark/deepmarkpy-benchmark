@@ -207,6 +207,21 @@ that failed to load stops the run rather than shrinking it.
 `NoAttack`, the baseline, belongs to no group: name it in `attacks.list`
 (an empty selection includes it).
 
+`CrossModelAttack` watermarks the file again with a second model, drawn for
+each file from every discovered model except the one being evaluated, so it
+needs all their services running; they are checked before the run, like the
+evaluated model's. The draw follows `general.seed`, and each row of
+`benchmark_results.json` names its model under `cross_model`. To use one model
+for every file, name it:
+
+```json
+"attack_parameters": {
+  "CrossModelAttack": {"different_model_name_cross_model": "WavMarkModel"}
+}
+```
+
+The evaluated model itself is refused (`E048`): that is `SameModelAttack`.
+
 **True and false positives.** A model whose `config.json` sets
 `returns_is_watermarked` (AudioSeal, AWARE and Perth do) is scored on its own
 watermarked/not decision, its `is_watermarked()`. Each attack is also applied
@@ -591,7 +606,8 @@ watermark, embedding, and every attack that runs in the CLI. So `--seed`
 draws the same numbers, and Codec2 sees the same history. If an attack changes
 its input in place, or the host RNG is drawn from off that thread, the run
 stops with an error rather than give results a sequential run would not.
-Only benchmark mode is pipelined.
+When a run fails, the calls already running finish before the error is raised,
+so none overlaps the next model's run. Only benchmark mode is pipelined.
 
 The dockerized attacks share one lane, so their services run one at a time,
 as they do sequentially: a service on the CPU uses every core, and two of them

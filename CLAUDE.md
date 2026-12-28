@@ -54,7 +54,7 @@ deepmark-benchmark --config my_config.json --validate-only
 deepmark-benchmark --config my_config.json --wav_files_dir /path/to/wavs
 ```
 
-The template's empty attack selection runs every discovered attack, which needs every service (`docker-compose up -d`) and the AIR and music datasets. Only the selected models' services are probed before a run; a stopped attack service fails the run when that attack is reached.
+The template's empty attack selection runs every discovered attack, which needs every service (`docker-compose up -d`) and the AIR and music datasets. Only the selected models' services, and those of the models `CrossModelAttack` may draw, are probed before a run; a stopped attack service fails the run when that attack is reached.
 
 One config file (`"mode": "benchmark"`, the only mode) holds every measurement setting; apart from the 2.x flags, CLI flags are operational. Without `--config`, `_configs_from_flags` assembles the 2.x flags into a mapping validated by `load_config_data`; with it, the `_LEGACY_FLAGS` are ignored with a warning and a per-parameter flag is an error.
 
@@ -64,7 +64,7 @@ One config file (`"mode": "benchmark"`, the only mode) holds every measurement s
 
 - **Files:** E001 missing or unreadable, E002 not JSON or not UTF-8, E003 top level not an object, E004 no `mode`, E005 unknown mode (for the removed `no_attacks` and `detection_reliability` it names what replaced them), E006 two files in one invocation declare the same mode
 - **Keys and types:** E007 unknown key (at the top level, in `general`, `attacks`, `metrics`, `efficiency`, `duration_groups` or `comparison`, or in a metric entry), E008 a top-level key another mode uses, E009 wrong type
-- **Models:** E010 none listed, E011 unknown model (also as `different_model_name_cross_model`), E047 a model declaring `returns_is_watermarked` without implementing `is_watermarked()`, or a zero-bit model not declaring it
+- **Models:** E010 none listed, E011 unknown model (also as `different_model_name_cross_model`), E048 `different_model_name_cross_model` naming a model the run evaluates, E047 a model declaring `returns_is_watermarked` without implementing `is_watermarked()`, or a zero-bit model not declaring it
 - **Attacks:** E013 unknown group, E014 unknown attack or a group with an undiscovered member, E015 unknown version, E016 listed twice (or a bare name and `:default` both in `attack_parameters`), E017 unknown attack in `attack_parameters`, E018 unknown parameter, E019 parameter type unlike the plugin default, E045 empty or unsupported `bitrate_codec2`
 - **Metrics and statistics:** E021 unknown statistic, E022 empty statistics list, E023 statistic listed twice, E024 unknown metric (also under `efficiency.metrics`), E026 `accuracy` disabled, E027 unknown `per_group` key, E029 statistics on `emr` or `container_footprint`, E043 an efficiency metric under `metrics`, E046 an accuracy statistics list holding only `std`
 - **Crop, duration groups, comparison, seed:** E030 crop not a number, E031 crop outside (0, 100), E032 boundary not a positive number, E033 boundaries not ascending, E034 duplicate boundary, E035 primary statistic `std` or not a statistic, E036 primary statistic never computed for accuracy, E037 seed not an integer from 0 to 4294967295
@@ -110,7 +110,7 @@ One config file (`"mode": "benchmark"`, the only mode) holds every measurement s
 - An attack renders under its group in the basic report and under its `audio_editing` subgroup in the detailed report. `MetricResolver.metrics_for_attack` computes the **union** of the two, so neither section ends up with a hole — meaning a subgroup exclusion narrows the tables but does not always save compute
 - `.env` is untracked; `.env.example` is the template and a fresh clone needs `cp .env.example .env`. `run.py` loads it into the environment before plugins are constructed, so a port set there reaches the host clients as well as Compose; real environment variables still win. `HOST` is uvicorn's bind address *inside* each container and must stay `0.0.0.0` — the loopback restriction is the publish side in `docker-compose.yml`
 - Accuracy values are percentages (0-100), NOT decimals (0-1). All thresholds and comparisons must use percentage scale
-- `CrossModelAttack.apply()` returns a tuple `(audio, watermark)`, not just audio — handled specially in benchmark.py
+- `CrossModelAttack.apply()` returns a tuple `(audio, watermark)`, not just audio — handled specially in benchmark.py. Its second model is drawn per file from the host RNG (`different_model_name_cross_model: "random"`), never the evaluated one (`cross_model_candidates`), and is the same for the file's watermarked and clean halves
 - Perth is a zero-bit model (detect returns a scalar, not a bit array): it is measured by TP and FP alone, with no accuracy, BER or EMR
 - The no-attack baseline is the `NoAttack` attack (identity, no group), run in benchmark mode like any other; there are no `no_attacks` or `detection_reliability` modes (benchmark mode counts TP/FP; FN = 100 % − TP)
 - AudioSeal and AWARE return `(watermark, confidence)` from detect; others return just the watermark

@@ -20,7 +20,13 @@ from typing import Optional
 import logging
 
 from deepmarkpy import __version__
-from deepmarkpy.benchmark import EXECUTORS, Benchmark, Parallelism, expand_attacks
+from deepmarkpy.benchmark import (
+    EXECUTORS,
+    Benchmark,
+    Parallelism,
+    cross_model_candidates,
+    expand_attacks,
+)
 from deepmarkpy.config import (
     ConfigError,
     INIT_PRESETS,
@@ -828,24 +834,43 @@ _SERVICE_PROBE_BUDGET_S = 60
 _SERVICE_PROBE_INTERVAL_S = 1.0
 
 
-def _unreachable_model_services(benchmark, configs, wait=True):
-    """Messages for selected models whose service gives no HTTP response.
+def _cross_models(benchmark, config):
+    """Every model CrossModelAttack may embed with in this config's run."""
+    return [
+        name
+        for class_name, _display, overrides, _version in expand_attacks(
+            _attacks_to_run(benchmark, config), benchmark.attacks,
+            parameters=config.parameters_for,
+            extra_versions=config.synthetic_versions,
+        )
+        if class_name == "CrossModelAttack"
+        for evaluated in config.models
+        for name in cross_model_candidates(
+            overrides, benchmark.attacks, benchmark.models, evaluated)
+    ]
 
-    Any response, even a 404, counts. ``wait`` retries until the probe
-    budget runs out; False probes once.
+
+def _unreachable_model_services(benchmark, configs, wait=True):
+    """Messages for the run's models whose service gives no HTTP response.
+
+    Those are the selected models and the ones CrossModelAttack may embed
+    with. Any response, even a 404, counts. ``wait`` retries until the probe
+    budget, which the services share, runs out; False probes once.
     """
     import time
 
     import requests as _requests
 
     messages = []
-    for model_name in dict.fromkeys(m for c in configs for m in c.models):
+    selected = [m for c in configs for m in c.models]
+    cross_models = [m for c in configs for m in _cross_models(benchmark, c)]
+    deadline = time.monotonic() + (_SERVICE_PROBE_BUDGET_S if wait else 0)
+    for model_name in dict.fromkeys(selected + cross_models):
         model_instance = benchmark.models[model_name]["class"]()
         base_url = getattr(model_instance, "base_url", None)
         if not base_url:
             continue
 
-        deadline = time.monotonic() + (_SERVICE_PROBE_BUDGET_S if wait else 0)
         announced = False
         while True:
             try:
@@ -859,6 +884,10 @@ def _unreachable_model_services(benchmark, configs, wait=True):
                         f"{base_url} within "
                         f"{_SERVICE_PROBE_BUDGET_S if wait else _SERVICE_PROBE_TIMEOUT_S}s. "
                         f"Start it with: docker compose up -d {service}"
+                        + ("" if model_name in selected else
+                           ". CrossModelAttack may embed with it: leave the "
+                           "attack out, or name one model in attack_parameters."
+                           "CrossModelAttack.different_model_name_cross_model")
                     )
                     break
                 if not announced:
