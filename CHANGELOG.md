@@ -1,9 +1,9 @@
 # Changelog
 
-## v4.0.0 — unreleased
+## v4.0.0 — 2026-12-28
 
 **A model that decides whether a watermark is present is scored on that
-decision in benchmark mode, now the only mode, and eight attack defaults
+decision in benchmark mode, now the only mode, and nine attack defaults
 change.** Results for the changed attacks, and for AudioSeal, AWARE and Perth
 on every attack, are not comparable with earlier runs.
 
@@ -19,7 +19,8 @@ on every attack, are not comparable with earlier runs.
   validation (`E018`).
 - `src/deepmarkpy/config_templates/` is now `src/deepmarkpy/presets/`, and
   `--init` takes a preset name (`benchmark`, `default`, `default_sweep`).
-- Eight attack defaults change, so results are not comparable with 3.x:
+- Eight attack defaults change in strength, so results are not comparable
+  with 3.x:
   `GaussianNoiseAttack` 35 → 25 dB, `PinkNoiseAttack` 25 → 35 dB,
   `BandstopFilterAttack` 350–500 → 1000–1200 Hz, `Mp3CompressionAttack`
   quality 3 → 9, `SpeechEnhancement1Attack` noise 0.01 → 0,

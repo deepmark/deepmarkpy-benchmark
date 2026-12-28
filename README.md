@@ -837,9 +837,8 @@ Open pull requests against `dev`. `main` holds releases: it moves only by a
 release pull request from `dev`, and each release is tagged there. A check
 fails a pull request into `main` that comes from anywhere else.
 
-Benchmark behavior is intentionally frozen in this release line: known
-quirks are catalogued internally and scheduled for a dedicated fix
-release. Avoid changing observable behavior in passing — the golden and
+Benchmark behavior changes only on purpose, in a release whose changelog
+says so. Avoid changing observable behavior in passing — the golden and
 contract fixture suites under `tests/fixtures/` will fail if you do.
 
 To run the tests, install the `test` extra: `pip install -e .[all,test]`, then
