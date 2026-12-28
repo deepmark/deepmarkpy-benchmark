@@ -506,14 +506,27 @@ class TestAttackParameterCodes:
                               "different_model_name_cross_model")
         assert issue.suggestion == "AudioSealModel"
 
-    def test_a_discovered_cross_model_second_model_is_accepted(self, tmp_path):
+    @pytest.mark.parametrize("name", ["PerthModel", "random"])
+    def test_a_usable_cross_model_second_model_is_accepted(self, tmp_path, name):
         config = load_configs([write(tmp_path, {
             "attacks": {"list": ["CrossModelAttack"]},
             "attack_parameters": {"CrossModelAttack": {
-                "different_model_name_cross_model": "PerthModel"}},
+                "different_model_name_cross_model": name}},
         })], self.CROSS_MODEL, MODELS)[0]
         assert config.parameters_for("CrossModelAttack", None) == \
-            {"different_model_name_cross_model": "PerthModel"}
+            {"different_model_name_cross_model": name}
+
+    def test_E048_the_second_model_is_one_being_evaluated(self, tmp_path):
+        """Embedding with the evaluated model again is SameModelAttack."""
+        found, error = codes(write(tmp_path, {
+            "models": ["AudioSealModel"],
+            "attacks": {"list": ["CrossModelAttack"]},
+            "attack_parameters": {"CrossModelAttack": {
+                "different_model_name_cross_model": "AudioSealModel"}},
+        }), attacks_registry=self.CROSS_MODEL)
+        assert "E048" in found
+        assert issue_for(error, "E048").path == (
+            "attack_parameters.CrossModelAttack.different_model_name_cross_model")
 
 
 class TestStatisticCodes:

@@ -21,7 +21,7 @@ returns, entry for entry and in the same order.
 
 At most ``files_in_flight`` files are under way. ``on_file_complete`` sees
 them in order, and an error is raised from the file and attack the
-sequential loop would raise it from.
+sequential loop would raise it from, once the jobs already running have ended.
 
 A run stops if an attack changes its input in place, or if anything off the
 ordered lane draws from ``random``/``np.random``: their module functions
@@ -178,6 +178,7 @@ class _Task:
         # Set by the attack stage.
         self.attacked_audio = None
         self.attack_timings = None
+        self.cross_model = None       # CrossModelAttack's (name, instance), else None
         self.cross_model_accuracy = _NO_CROSS_MODEL
         self.detection = None         # (message, confidence, detected, timings) or its Future
         self.quality = None           # Future of the metrics, or None
@@ -315,7 +316,13 @@ class PipelinedRun:
             # Every lane is idle now, so a draw after the ordered lane's last
             # job shows here.
             self._check_rng()
+        except Exception:
+            # The caller may go on to another model: nothing of this run may
+            # still call a service, draw from the host RNG or save audio then.
+            self._shutdown(wait=True)
+            raise
         except BaseException:
+            # Ctrl-C: no run follows, so do not sit out a slow service call.
             self._shutdown(wait=False)
             raise
         finally:
@@ -325,10 +332,18 @@ class PipelinedRun:
         return results
 
     def _shutdown(self, wait):
-        executors = [self._ordered, *self._services.values(), self._detect, self._metrics]
-        if self._anni is not None:
-            executors.append(self._anni)
-        for executor in executors:
+        """Cancel what is queued and, with ``wait``, return once what is running has ended."""
+        lanes = [self._ordered, *self._services.values(), self._detect]
+        pools = [self._metrics] + ([self._anni] if self._anni is not None else [])
+        # Every lane is closed before any is waited for, so none starts another
+        # job meanwhile. A process pool can be waited for only in the call that
+        # closes it, and a running lane job may still submit to one: they go last.
+        for executor in lanes:
+            executor.shutdown(wait=False, cancel_futures=True)
+        if wait:
+            for executor in lanes:
+                executor.shutdown(wait=True)
+        for executor in pools:
             executor.shutdown(wait=wait, cancel_futures=True)
 
     def _start(self, filepath, in_flight, results, on_file_complete):
@@ -381,6 +396,7 @@ class PipelinedRun:
                     {**task.attack_timings, **detect_timings},
                     job.file_timings, task.cross_model_accuracy,
                     detected=detected, detected_clean=detected_clean,
+                    cross_model=task.cross_model[0] if task.cross_model else None,
                 )
             except Exception:
                 # Name the attack and file; keep the exception's type, which
@@ -461,13 +477,13 @@ class PipelinedRun:
         )
 
     def _apply(self, job, task):
-        attacked_audio, extra, task.attack_timings, cross_model = self.bench._apply_entry(
+        attacked_audio, extra, task.attack_timings, task.cross_model = self.bench._apply_entry(
             task.entry, job.attack_kwargs, job.watermarked_audio, job.audio,
             job.sampling_rate, self.resolver, job.base_filename,
             self.save_audio, self.output_dir, self.verbose,
         )
         task.attacked_audio = attacked_audio
-        return extra, cross_model
+        return extra
 
     def _apply_clean(self, job, task):
         """The same attack on the clean audio, for the false-positive check."""
@@ -475,14 +491,15 @@ class PipelinedRun:
             task.entry, job.attack_kwargs, job.watermarked_audio, job.audio,
             job.sampling_rate, self.resolver, job.base_filename,
             self.save_audio, self.output_dir, self.verbose, clean=True,
+            cross_model=task.cross_model,
         )[0]
 
     def _ordered_attack(self, job, task):
-        extra, cross_model = self._apply(job, task)
+        extra = self._apply(job, task)
         if not self.model_in_service:
             task.detection = self._run_detect(task.attacked_audio, job.sampling_rate)
-        if cross_model is not None:
-            name, instance = cross_model
+        if task.cross_model is not None:
+            name, instance = task.cross_model
             task.cross_model_accuracy = self.bench._cross_model_accuracy(
                 name, extra, instance.detect(task.attacked_audio, job.sampling_rate),
             )

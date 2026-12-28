@@ -11,6 +11,8 @@ statelessly, as a container would.
 import json
 import pathlib
 import random
+import threading
+import time
 
 import numpy as np
 import pytest
@@ -241,6 +243,16 @@ class TestSameResultsAsSequential:
         ))
         assert json.dumps(piped) == json.dumps(sequential)
 
+    def test_with_a_second_model_drawn_per_file(self, benchmark, filepaths, monkeypatch):
+        """CrossModelAttack's draw is a host RNG draw like any other, in the same order."""
+        monkeypatch.setattr(benchmark, "models", {
+            name: benchmark.models[name] for name in
+            ("ServiceStandInModel", "DecidingStandInModel", "ZeroBitStandInModel")})
+        attacks = ["CrossModelAttack", "GaussianNoiseAttack", "ServiceStandInAttack"]
+        sequential = _run(benchmark, filepaths, attacks, "sequential", model="DecidingStandInModel")
+        pipelined_ = _run(benchmark, filepaths, attacks, "pipelined", model="DecidingStandInModel")
+        assert json.dumps(sequential) == json.dumps(pipelined_)
+
     def test_with_an_in_process_model(self, benchmark, filepaths, plugins_dir):
         """A model without a Dockerfile keeps every attack on the ordered lane."""
         attacks = NATIVE_ATTACKS + ["ServiceStandInAttack"]
@@ -422,6 +434,53 @@ class TestFailures:
                      on_file_complete=lambda path, _: completed.append(path))
             outcomes[executor] = completed
         assert outcomes["pipelined"] == outcomes["sequential"] == filepaths[:1]
+
+    @staticmethod
+    def _fail_during_a_service_call(benchmark, filepaths, monkeypatch, error, finish):
+        """Run until ``error`` is raised while another lane's call is still running.
+
+        ``finish`` is what that call waits on; returns the calls started and ended.
+        """
+        started, ended, running = [], [], threading.Event()
+
+        def slow(self, audio, **kwargs):
+            started.append(1)
+            running.set()
+            finish()
+            ended.append(1)
+            return audio
+
+        def failing(self, audio, **kwargs):
+            assert running.wait(10)
+            raise error
+
+        monkeypatch.setattr(benchmark.attacks["ServiceStandInAttack"]["class"], "apply", slow)
+        monkeypatch.setattr(benchmark.attacks["ServiceRngAttack"]["class"], "apply", failing)
+        with pytest.raises(type(error)):
+            _run(benchmark, filepaths, ["ServiceRngAttack", "ServiceStandInAttack"], "pipelined",
+                 parallelism=Parallelism(workers=1, files_in_flight=2, service_lanes=(
+                     ("ServiceStandInAttack",), ("ServiceRngAttack",))))
+        return started, ended
+
+    def test_a_failure_is_raised_once_the_running_calls_have_ended(
+            self, benchmark, filepaths, monkeypatch):
+        """The next model starts after it, so nothing of this run may still be going."""
+        started, ended = self._fail_during_a_service_call(
+            benchmark, filepaths, monkeypatch, ConnectionError("service went away"),
+            finish=lambda: time.sleep(0.5))
+        assert started and len(ended) == len(started), "a call outlived the run"
+        lanes = ("ordered", "lane-", "detect")
+        assert not [t.name for t in threading.enumerate() if t.name.startswith(lanes)]
+
+    def test_ctrl_c_does_not_wait_for_the_running_calls(self, benchmark, filepaths, monkeypatch):
+        release = threading.Event()
+        try:
+            started, ended = self._fail_during_a_service_call(
+                benchmark, filepaths, monkeypatch, KeyboardInterrupt(),
+                finish=lambda: release.wait(10))
+            assert started and not ended
+        finally:
+            release.set()
 
     def test_an_unknown_executor_is_refused_before_any_work(self, benchmark, filepaths):
         with pytest.raises(ValueError, match="Unknown executor"):

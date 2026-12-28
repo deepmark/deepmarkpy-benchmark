@@ -12,7 +12,7 @@
   "models": [
     "AudioSealModel"
   ],
-  "_attacks": "The default attack set. NoAttack is the baseline. The Docker attacks in it (DescriptAudioCodec, Diffusion, Encodec, NetworkTransmission, NeuralVocoder, SpeechEnhancement1, SpeechTokenization, VAE) need their services running.",
+  "_attacks": "The default attack set. NoAttack is the baseline. The Docker attacks in it (DescriptAudioCodec, Diffusion, Encodec, NetworkTransmission, NeuralVocoder, SpeechEnhancement1, SpeechTokenization, VAE) need their services running. CrossModel embeds with a second model, drawn for each file from every model but the one evaluated, so the other models' services must be running too; name one under attack_parameters (CrossModelAttack: different_model_name_cross_model) to need only that one.",
   "attacks": {
     "groups": [],
     "list": [

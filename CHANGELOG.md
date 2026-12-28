@@ -30,6 +30,11 @@ on every attack, are not comparable with earlier runs.
   files only; Perth, a zero-bit model, on TP and FP alone.
 - Selecting the `transmission` group also runs `PhoneSimAttack`'s ten
   versions, which need the `phonesim` service.
+- `CrossModelAttack` draws its second model for each file from every model but
+  the one evaluated, so it needs all their services. It used `AudioSealModel`
+  for every file; to keep that, name it in
+  `different_model_name_cross_model`. Naming the evaluated model is an error
+  (`E048`).
 
 ### Added
 
@@ -97,6 +102,14 @@ on every attack, are not comparable with earlier runs.
 
 ### Changed
 
+- `CrossModelAttack`'s `different_model_name_cross_model` defaults to `random`
+  (was `AudioSealModel`): the second model is drawn for each file, with the
+  run's seed, from every discovered model except the one evaluated, and each
+  result row names it under `cross_model`. The services of the models it may
+  draw are checked before the run. A zero-bit second model leaves
+  `accuracy_cross_model` empty; its 0 or 1 was averaged with the other models'
+  percentages (#72).
+
 - `ResamplingPolyAttack` resamples to `target_sr_resampling_poly` (default
   8000 Hz) and back to the audio's own rate, in place of decimating by the
   integer `down_factor_resampling_poly`, so any target rate can be swept. Its
@@ -147,7 +160,22 @@ on every attack, are not comparable with earlier runs.
   NetworkTransmission to `python:3.14`, which torch 2.7.1 has no wheels for,
   and pinned torch 2.14.1 beside torchaudio 2.7.1. The base is back on
   `python:3.11` and torch 2.7.1, Opus and NetworkTransmission on
-  `python:3.10`.
+  `python:3.10`. The base image also builds on ARM (Apple Silicon): it asked
+  for `torchaudio==2.7.1+cpu`, which the PyTorch index has for x86_64 only
+  (#72).
+- `CrossModelAttack` with the evaluated model as its second model, as the
+  `default` preset had it for AudioSeal, watermarked the clean file with that
+  model and counted its detection as a false positive (#72).
+- An attack after which no file was detected took `CrossModelAttack`'s second
+  model's score as its accuracy in the basic report's mean, ranking and
+  findings (#72).
+- The basic report's scored-file count could be too low, even negative, for a
+  model that decides presence: `detection_failures` counted undetected files,
+  which accuracy already leaves out. It now covers the detected files, so its
+  value in `benchmark_stats.json` drops for AudioSeal and AWARE;
+  `detection_valid` in `benchmark_results.json` still marks every file (#72).
+- `--executor pipelined` raised an error while other calls were still running,
+  so they could overlap the next model's run. It now waits for them (#72).
 - `speech_tokenization` installs and runs again, on xcodec2 0.1.3's own
   stack (torch and torchaudio 2.4.1, transformers 4.44.2) with security fixes
   on top; its output is identical to v2.0.0 (#48).
