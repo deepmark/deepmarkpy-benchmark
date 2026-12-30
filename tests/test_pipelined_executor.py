@@ -1,7 +1,7 @@
 """The pipelined executor returns what the sequential loop returns.
 
 Both executors run the same plugins on the same files from the same seed, and
-the results must be equal entry for entry and in order. The plugins installed
+the results must match entry for entry and in order (up to ViSQOL roundoff). The plugins installed
 here stand in for the deployment: a model and an attack that ship a
 Dockerfile, so they take the service lanes, next to packaged attacks that draw
 from the host RNG on the ordered lane. They do their work in this process,
@@ -223,6 +223,20 @@ def _run(benchmark, filepaths, attacks, executor, model="ServiceStandInModel",
     )
 
 
+def _assert_same_results(actual, expected, path=()):
+    """Keep JSON values and key order exact except for ViSQOL's process-local roundoff."""
+    if isinstance(expected, dict):
+        assert isinstance(actual, dict) and list(actual) == list(expected), path
+        for key in expected:
+            _assert_same_results(actual[key], expected[key], (*path, key))
+    elif (path[-2:] in (("watermarked_audio_quality", "visqol"),
+                        ("attacked_audio_quality_wm", "visqol"))
+          and isinstance(expected, float) and isinstance(actual, float)):
+        assert actual == pytest.approx(expected, rel=1e-9, abs=0), path
+    else:
+        assert json.dumps(actual) == json.dumps(expected), path
+
+
 class TestSameResultsAsSequential:
     def test_with_service_lanes(self, benchmark, filepaths):
         attacks = NATIVE_ATTACKS + ["ServiceStandInAttack"]
@@ -230,7 +244,7 @@ class TestSameResultsAsSequential:
         completed = []
         piped = _run(benchmark, filepaths, attacks, "pipelined",
                      on_file_complete=lambda path, _: completed.append(path))
-        assert json.dumps(piped) == json.dumps(sequential)
+        _assert_same_results(piped, sequential)
         assert completed == filepaths, "files must be handed on in order"
 
     def test_with_two_requests_in_flight_to_a_service(self, benchmark, filepaths):
@@ -241,7 +255,7 @@ class TestSameResultsAsSequential:
             service_lanes=(("ServiceStandInAttack",),),
             service_concurrency={"ServiceStandInAttack": 2},
         ))
-        assert json.dumps(piped) == json.dumps(sequential)
+        _assert_same_results(piped, sequential)
 
     def test_with_a_second_model_drawn_per_file(self, benchmark, filepaths, monkeypatch):
         """CrossModelAttack's draw is a host RNG draw like any other, in the same order."""
@@ -251,7 +265,7 @@ class TestSameResultsAsSequential:
         attacks = ["CrossModelAttack", "GaussianNoiseAttack", "ServiceStandInAttack"]
         sequential = _run(benchmark, filepaths, attacks, "sequential", model="DecidingStandInModel")
         pipelined_ = _run(benchmark, filepaths, attacks, "pipelined", model="DecidingStandInModel")
-        assert json.dumps(sequential) == json.dumps(pipelined_)
+        _assert_same_results(pipelined_, sequential)
 
     def test_with_an_in_process_model(self, benchmark, filepaths, plugins_dir):
         """A model without a Dockerfile keeps every attack on the ordered lane."""
@@ -267,7 +281,7 @@ class TestSameResultsAsSequential:
             piped = _run(benchmark, filepaths, attacks, "pipelined")
         finally:
             (model_dir / "Dockerfile.off").rename(model_dir / "Dockerfile")
-        assert json.dumps(piped) == json.dumps(sequential)
+        _assert_same_results(piped, sequential)
 
 
 class TestSameResultsWithPresenceDecisions:
@@ -281,7 +295,7 @@ class TestSameResultsWithPresenceDecisions:
         piped = _run(benchmark, filepaths, self.ATTACKS, "pipelined", model=model,
                      parallelism=Parallelism(workers=2, files_in_flight=2,
                                              detect_concurrency=3))
-        assert json.dumps(piped) == json.dumps(sequential)
+        _assert_same_results(piped, sequential)
         rows = [row for result in sequential.values() for row in result["attacks"].values()]
         assert rows and all("detected" in row and "detected_clean" in row for row in rows)
 
@@ -298,7 +312,7 @@ class TestSameResultsWithPresenceDecisions:
             piped = _run(benchmark, filepaths, self.ATTACKS, "pipelined", model=model)
         finally:
             (model_dir / "Dockerfile.off").rename(model_dir / "Dockerfile")
-        assert json.dumps(piped) == json.dumps(sequential)
+        _assert_same_results(piped, sequential)
 
 
 class TestLanes:
